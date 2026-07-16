@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Swipebeat — Find your next favorite song</title>
+<style>
+  :root {
+    --bg1: #1a0b2e;
+    --bg2: #2d0b4e;
+    --accent: #ff2d75;
+    --accent2: #7c3aed;
+    --green: #1dd75b;
+    --red: #ff3b5c;
+    --text: #ffffff;
+    --muted: rgba(255,255,255,0.6);
+    --card: #191324;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: radial-gradient(1200px 800px at 20% -10%, #3a1063 0%, transparent 60%),
+                radial-gradient(1000px 700px at 110% 110%, #2b0a52 0%, transparent 55%),
+                linear-gradient(160deg, var(--bg1), #0c0517 90%);
+    min-height: 100%;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  #app {
+    width: 100%;
+    max-width: 460px;
+    min-height: 100dvh;
+    padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+  }
+
+  header.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    padding: 6px 0 18px;
+  }
+  header.brand .logo {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(90deg, var(--accent), #ff8f5e);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  header.brand .dot { color: var(--accent); }
+
+  .screen { flex: 1; display: none; flex-direction: column; }
+  .screen.active { display: flex; animation: fade .35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px);} to {opacity:1; transform:none;} }
+
+  /* ---------- Welcome ---------- */
+  .hero { text-align: center; margin: auto 0; }
+  .hero h1 { font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -1px; margin-bottom: 14px; }
+  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip:text; color: transparent; }
+  .hero p { color: var(--muted); font-size: 16px; line-height: 1.5; margin-bottom: 30px; padding: 0 10px; }
+  .hero .emoji { font-size: 64px; margin-bottom: 18px; display:block; }
+
+  .btn {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 16px;
+    color: #fff;
+    padding: 16px 22px;
+    border-radius: 16px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 10px 30px -8px rgba(255,45,117,0.6);
+    transition: transform .12s ease, box-shadow .12s ease, opacity .2s;
+    width: 100%;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn.ghost { background: rgba(255,255,255,0.08); box-shadow: none; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* ---------- Quiz ---------- */
+  .quiz-head { margin-bottom: 20px; }
+  .progress { height: 6px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; margin-bottom: 22px; }
+  .progress > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .3s ease; }
+  .qstep { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 8px; }
+  .qtitle { font-size: 24px; font-weight: 800; letter-spacing: -.5px; line-height: 1.2; margin-bottom: 6px; }
+  .qsub { font-size: 14px; color: var(--muted); margin-bottom: 22px; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .opt {
+    position: relative;
+    border: 2px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    border-radius: 16px;
+    padding: 18px 14px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s, background .15s, transform .1s;
+    font-family: inherit; color: #fff;
+  }
+  .opt:active { transform: scale(0.97); }
+  .opt .oemoji { font-size: 28px; display: block; margin-bottom: 8px; }
+  .opt .olabel { display: block; font-weight: 700; font-size: 15px; }
+  .opt .odesc { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .opt.selected { border-color: var(--accent); background: rgba(255,45,117,0.14); }
+  .opt.selected::after { content: "✓"; position: absolute; top: 10px; right: 12px; color: var(--accent); font-weight: 800; }
+  .quiz-nav { margin-top: auto; padding-top: 22px; display: flex; gap: 12px; }
+  .quiz-nav .btn { flex: 1; }
+
+  /* ---------- Loading ---------- */
+  .loading { margin: auto 0; text-align: center; }
+  .spinner {
+    width: 54px; height: 54px; margin: 0 auto 20px;
+    border: 4px solid rgba(255,255,255,0.12);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg);} }
+  .loading p { color: var(--muted); }
+
+  /* ---------- Swipe deck ---------- */
+  .deck-wrap { flex: 1; display: flex; flex-direction: column; }
+  .deck-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .deck-head .count { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .deck-head .likes { font-size: 13px; color: var(--accent); font-weight: 700; cursor: pointer; }
+  .deck-head .likes:active { opacity: .6; }
+
+  .deck { position: relative; flex: 1; min-height: 420px; }
+  .card {
+    position: absolute; inset: 0;
+    border-radius: 24px;
+    overflow: hidden;
+    background: var(--card);
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,0.7);
+    display: flex; flex-direction: column;
+    will-change: transform;
+    user-select: none;
+    touch-action: pan-y;
+  }
+  .card .art {
+    flex: 1;
+    background-size: cover; background-position: center;
+    position: relative;
+  }
+  .card .art::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(10,5,20,0.96) 0%, rgba(10,5,20,0.4) 40%, rgba(10,5,20,0.05) 70%);
+  }
+  .card .meta { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; z-index: 2; }
+  .card .track { font-size: 24px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; margin-bottom: 4px; }
+  .card .artist { font-size: 16px; color: rgba(255,255,255,0.85); font-weight: 600; }
+  .card .genre { display:inline-block; margin-top: 10px; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 99px; background: rgba(255,255,255,0.16); backdrop-filter: blur(4px); }
+
+  .card .playbtn {
+    position: absolute; top: 16px; right: 16px; z-index: 3;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(0,0,0,0.45); backdrop-filter: blur(6px);
+    border: 1.5px solid rgba(255,255,255,0.35);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; color: #fff; font-size: 18px;
+  }
+  .card .prog {
+    position: absolute; top: 0; left: 0; right: 0; height: 4px; z-index: 3;
+    background: rgba(255,255,255,0.15);
+  }
+  .card .prog > div { height: 100%; width: 0%; background: var(--accent); transition: width .15s linear; }
+
+  .stamp {
+    position: absolute; top: 26px; z-index: 4;
+    font-size: 30px; font-weight: 900; letter-spacing: 2px;
+    padding: 6px 16px; border-radius: 12px; border: 4px solid;
+    opacity: 0; transform: rotate(-18deg);
+    pointer-events: none;
+  }
+  .stamp.like { left: 20px; color: var(--green); border-color: var(--green); transform: rotate(-18deg); }
+  .stamp.nope { right: 20px; color: var(--red); border-color: var(--red); transform: rotate(18deg); }
+
+  .controls { display: flex; justify-content: center; align-items: center; gap: 20px; padding: 20px 0 6px; }
+  .cbtn {
+    border: none; cursor: pointer; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .12s ease; background: var(--card);
+  }
+  .cbtn:active { transform: scale(0.9); }
+  .cbtn.big { width: 66px; height: 66px; font-size: 30px; }
+  .cbtn.small { width: 50px; height: 50px; font-size: 22px; }
+  .cbtn.nope { color: var(--red); box-shadow: 0 6px 20px -6px rgba(255,59,92,0.6); border: 1.5px solid rgba(255,59,92,0.4); }
+  .cbtn.like { color: var(--green); box-shadow: 0 6px 20px -6px rgba(29,215,91,0.6); border: 1.5px solid rgba(29,215,91,0.4); }
+  .cbtn.replay { color: #ffd24d; box-shadow: 0 6px 20px -6px rgba(255,210,77,0.5); border: 1.5px solid rgba(255,210,77,0.35); }
+  .cbtn.restart { color: #4dd2ff; box-shadow: 0 6px 20px -6px rgba(77,210,255,0.5); border: 1.5px solid rgba(77,210,255,0.35); }
+  .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ---------- Results ---------- */
+  .results { flex: 1; display: flex; flex-direction: column; }
+  .results h2 { font-size: 26px; font-weight: 800; letter-spacing: -.5px; margin-bottom: 4px; text-align: center; }
+  .results .sub { color: var(--muted); text-align: center; margin-bottom: 20px; font-size: 14px; }
+  .liked-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .liked {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,0.05); border-radius: 14px; padding: 10px; cursor: pointer;
+  }
+  .liked img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
+  .liked .info { flex: 1; min-width: 0; }
+  .liked .t { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .liked .a { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .liked .mini { color: var(--accent); font-size: 20px; }
+  .empty { text-align: center; color: var(--muted); margin: auto 0; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: rgba(0,0,0,0.85); color: #fff; padding: 10px 18px; border-radius: 12px;
+    font-size: 14px; opacity: 0; transition: all .3s; z-index: 50; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="brand"><span class="logo">Swipe<span class="dot">beat</span></span> 🎧</header>
+
+  <!-- Welcome -->
+  <section class="screen active" id="screen-welcome">
+    <div class="hero">
+      <span class="emoji">🎵</span>
+      <h1>Swipe your way to<br><span>your next anthem</span></h1>
+      <p>Take a 5-question taste test, then swipe right on songs you love and left on the ones you don't. We'll build you a playlist as you go.</p>
+      <button class="btn" onclick="startQuiz()">Take the taste test →</button>
+      <button class="btn ghost" id="welcome-liked" onclick="openLibrary()" style="margin-top:12px; display:none;">♥ Your liked songs (<span id="welcome-liked-count">0</span>)</button>
+    </div>
+  </section>
+
+  <!-- Quiz -->
+  <section class="screen" id="screen-quiz">
+    <div class="quiz-head">
+      <div class="progress"><div id="quiz-bar" style="width:0%"></div></div>
+      <div class="qstep" id="q-step">Question 1 of 5</div>
+      <div class="qtitle" id="q-title"></div>
+      <div class="qsub" id="q-sub"></div>
+    </div>
+    <div class="options" id="q-options"></div>
+    <div class="quiz-nav">
+      <button class="btn ghost" id="q-back" onclick="quizBack()" style="flex:0 0 88px;">Back</button>
+      <button class="btn" id="q-next" onclick="quizNext()" disabled>Next</button>
+    </div>
+  </section>
+
+  <!-- Loading -->
+  <section class="screen" id="screen-loading">
+    <div class="loading">
+      <div class="spinner"></div>
+      <p id="load-msg">Curating songs for your taste…</p>
+    </div>
+  </section>
+
+  <!-- Swipe -->
+  <section class="screen" id="screen-swipe">
+    <div class="deck-wrap">
+      <div class="deck-head">
+        <span class="count" id="deck-count">Endless mix ∞</span>
+        <span class="likes" id="deck-likes" onclick="finish()" title="View your playlist">♥ 0 liked ›</span>
+      </div>
+      <div class="deck" id="deck"></div>
+      <div class="controls">
+        <button class="cbtn small nope" onclick="btnSwipe('left')" title="Pass">✕</button>
+        <button class="cbtn small restart" onclick="restartSong()" title="Restart song">↻</button>
+        <button class="cbtn big replay" id="play-toggle" onclick="togglePlay()" title="Play / pause">▶</button>
+        <button class="cbtn small like" onclick="btnSwipe('right')" title="Like">♥</button>
+      </div>
+      <div class="hint">Drag to swipe · ▶ play/pause · ↻ restart the preview</div>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section class="screen" id="screen-results">
+    <div class="results">
+      <h2>Your liked songs 🔥</h2>
+      <div class="sub" id="results-sub"></div>
+      <div class="liked-list" id="liked-list"></div>
+      <div style="display:flex; gap:12px;">
+        <button class="btn ghost" id="results-secondary" onclick="restart()" style="flex:1;">Start over</button>
+        <button class="btn" id="results-action" onclick="resultsAction()" style="flex:1.4;">Keep swiping →</button>
+      </div>
+      <button class="btn ghost" id="results-clear" onclick="clearLibrary()" style="margin-top:10px; font-size:13px; padding:10px; color:var(--muted);">Clear liked songs</button>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<audio id="audio"></audio>
+
+<script>
+/* ============================================================
+   Swipebeat — music discovery with a Tinder-style swipe deck.
+   Songs + 30s previews come from the free iTunes Search API.
+   ============================================================ */
+
+// ---------- Quiz definition ----------
+// Each option carries iTunes search "terms" that get weighted into the query pool.
+const QUIZ = [
+  {
+    title: "What are you in the mood for?",
+    sub: "Pick any vibes that fit — one or more.",
+    multi: true,
+    options: [
+      { emoji:"🔥", label:"Hype",    desc:"high energy", terms:["hip hop hits","edm party","trap anthem","dance"] },
+      { emoji:"😌", label:"Chill",   desc:"laid back",   terms:["lofi chill","indie chill","r&b slow jams","acoustic"] },
+      { emoji:"💔", label:"In feels",desc:"emotional",   terms:["sad songs","emotional ballad","heartbreak","piano"] },
+      { emoji:"🎉", label:"Feel-good",desc:"happy",      terms:["feel good pop","summer hits","funk groove","upbeat"] },
+    ]
+  },
+  {
+    title: "Which genres pull you in?",
+    sub: "Choose as many as you like.",
+    multi: true,
+    options: [
+      { emoji:"🎤", label:"Pop",     desc:"", terms:["pop hits 2020s","top 40 pop"] },
+      { emoji:"🎧", label:"Hip-Hop", desc:"", terms:["hip hop","rap hits"] },
+      { emoji:"🎸", label:"Rock / Indie", desc:"", terms:["indie rock","alternative rock"] },
+      { emoji:"🪩", label:"Electronic", desc:"", terms:["electronic dance","house music"] },
+      { emoji:"🎷", label:"R&B / Soul", desc:"", terms:["r&b soul","neo soul"] },
+      { emoji:"🤠", label:"Country / Folk", desc:"", terms:["country hits","folk americana"] },
+    ]
+  },
+  {
+    title: "Pick your eras",
+    sub: "Where does your taste live? Pick any.",
+    multi: true,
+    options: [
+      { emoji:"💿", label:"Now",   desc:"2020s",  terms:["hits 2023","hits 2024","new music"] },
+      { emoji:"📱", label:"2010s", desc:"throwbacks", terms:["2010s hits","2015 hits"] },
+      { emoji:"📀", label:"2000s", desc:"nostalgia", terms:["2000s hits","2000s pop"] },
+      { emoji:"📻", label:"Classic", desc:"'70s–'90s", terms:["80s hits","classic rock","90s hits"] },
+    ]
+  },
+  {
+    title: "How do you like your tempo?",
+    sub: "",
+    options: [
+      { emoji:"🐢", label:"Slow & moody", desc:"", terms:["slow ballad","moody"] },
+      { emoji:"🚶", label:"Mid groove",   desc:"", terms:["groove","mid tempo"] },
+      { emoji:"🏃", label:"Fast & loud",  desc:"", terms:["fast upbeat","high energy"] },
+      { emoji:"🎚️", label:"Surprise me",  desc:"", terms:["popular hits"] },
+    ]
+  },
+  {
+    title: "Last one — how adventurous are you?",
+    sub: "This decides how far off the beaten path we go.",
+    options: [
+      { emoji:"🛡️", label:"Play the hits", desc:"familiar", terms:["greatest hits","chart toppers"] },
+      { emoji:"🧭", label:"Mix it up",     desc:"balanced", terms:["popular","essentials"] },
+      { emoji:"🌌", label:"Deep cuts",     desc:"discover", terms:["underground","indie discovery","hidden gems"] },
+    ]
+  },
+];
+
+// ---------- State ----------
+let qIndex = 0;
+// Single-choice questions store an index (or null); multi-select store an array of indices.
+let answers = QUIZ.map(q => q.multi ? [] : null);
+let songQueue = [];
+let liked = [];
+let currentCard = null;
+const audio = document.getElementById('audio');
+
+// Endless-deck state
+let termPool = [];          // rotating search terms derived from the quiz
+let termPtr = 0;
+const seenIds = new Set();  // every trackId we've ever queued (no repeats)
+let artistPool = [];        // artists we've encountered — mined for more discovery
+let fetching = false;       // guard so only one refill runs at a time
+let pendingLoad = false;    // a card is waiting on an empty deck to refill
+
+// Live taste model — updated on every swipe so upcoming cards adapt.
+// Positive scores = liked artists/genres, negative = disliked.
+let taste = { artists:{}, genres:{} };
+
+let sessionActive = false;  // is there a swipe deck to return to?
+
+// ---------- Liked-songs library (persisted in localStorage) ----------
+const LIKED_KEY = 'swipebeat_liked';
+function loadLiked(){
+  try { liked = JSON.parse(localStorage.getItem(LIKED_KEY)) || []; }
+  catch(e){ liked = []; }
+}
+function saveLiked(){
+  // Store only the fields we need to display and replay.
+  try {
+    const slim = liked.map(s=>({
+      trackId:s.trackId, trackName:s.trackName, artistName:s.artistName,
+      artworkUrl100:s.artworkUrl100, previewUrl:s.previewUrl, primaryGenreName:s.primaryGenreName
+    }));
+    localStorage.setItem(LIKED_KEY, JSON.stringify(slim));
+  } catch(e){}
+}
+function refreshWelcomeLiked(){
+  const btn = document.getElementById('welcome-liked');
+  if(!btn) return;
+  document.getElementById('welcome-liked-count').textContent = liked.length;
+  btn.style.display = liked.length ? 'block' : 'none';
+}
+// Open the library from the welcome screen (no active deck to resume).
+function openLibrary(){ sessionActive = false; finish(); }
+function clearLibrary(){
+  if(!liked.length) return;
+  if(!confirm('Remove all '+liked.length+' liked songs?')) return;
+  liked = []; saveLiked(); refreshWelcomeLiked(); finish();
+}
+
+// ---------- Screen helper ----------
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+// ---------- Quiz flow ----------
+function startQuiz(){ qIndex = 0; renderQuiz(); show('screen-quiz'); }
+
+function renderQuiz(){
+  const q = QUIZ[qIndex];
+  document.getElementById('quiz-bar').style.width = ((qIndex)/QUIZ.length*100) + '%';
+  document.getElementById('q-step').textContent = `Question ${qIndex+1} of ${QUIZ.length}`;
+  document.getElementById('q-title').textContent = q.title;
+  document.getElementById('q-sub').textContent = q.sub || '';
+  const wrap = document.getElementById('q-options');
+  wrap.innerHTML = '';
+  q.options.forEach((opt, i)=>{
+    const el = document.createElement('button');
+    el.className = 'opt' + (isSelected(qIndex, i) ? ' selected' : '');
+    el.innerHTML = `<span class="oemoji">${opt.emoji}</span><span class="olabel">${opt.label}</span>${opt.desc?`<span class="odesc">${opt.desc}</span>`:''}`;
+    el.onclick = ()=>{
+      if(q.multi){
+        const arr = answers[qIndex];
+        const at = arr.indexOf(i);
+        if(at===-1) arr.push(i); else arr.splice(at,1);
+      } else {
+        answers[qIndex] = i;
+      }
+      renderQuiz();
+    };
+    wrap.appendChild(el);
+  });
+  document.getElementById('q-back').style.visibility = qIndex===0 ? 'hidden' : 'visible';
+  document.getElementById('q-next').disabled = !isAnswered(qIndex);
+  document.getElementById('q-next').textContent = qIndex===QUIZ.length-1 ? 'Find my songs 🎶' : 'Next';
+}
+// Selection helpers — handle single-index vs multi-select array answers.
+function isSelected(qi, i){
+  const a = answers[qi];
+  return QUIZ[qi].multi ? a.includes(i) : a===i;
+}
+function isAnswered(qi){
+  const a = answers[qi];
+  return QUIZ[qi].multi ? a.length>0 : a!==null;
+}
+function quizBack(){ if(qIndex>0){ qIndex--; renderQuiz(); } }
+function quizNext(){
+  if(!isAnswered(qIndex)) return;
+  if(qIndex < QUIZ.length-1){ qIndex++; renderQuiz(); }
+  else { buildAndFetch(); }
+}
+
+// ---------- Build query pool from answers & fetch ----------
+async function buildAndFetch(){
+  show('screen-loading');
+  const msgs = ["Reading your vibe…","Digging through crates…","Matching beats to your taste…","Almost there…"];
+  let mi=0; const loadMsg=document.getElementById('load-msg');
+  const spin=setInterval(()=>{ loadMsg.textContent=msgs[mi++%msgs.length]; },900);
+
+  // Collect weighted terms. Genre (q2) and mood (q1) weighted heaviest.
+  const pool = [];
+  answers.forEach((a, qi)=>{
+    if(!isAnswered(qi)) return;
+    const picks = QUIZ[qi].multi ? a : [a];   // normalize to a list of chosen indices
+    const weight = (qi===1)?3 : (qi===0?2:1);
+    picks.forEach(idx=>{
+      const opt = QUIZ[qi].options[idx];
+      for(let w=0; w<weight; w++) pool.push(...opt.terms);
+    });
+  });
+
+  // Build a rotating pool of unique terms, weighted picks first, then reshuffled
+  // so the deck keeps pulling fresh songs indefinitely.
+  const freq = {};
+  pool.forEach(t=>freq[t]=(freq[t]||0)+1);
+  termPool = Object.keys(freq).sort((a,b)=>freq[b]-freq[a]);
+  shuffle(termPool);
+
+  // Reset endless-deck state for a fresh run (keep the liked library intact).
+  termPtr = 0; seenIds.clear(); artistPool = []; songQueue = []; fetching = false; pendingLoad = false;
+  taste = { artists:{}, genres:{} };
+  liked.forEach(s=> seenIds.add(s.trackId));   // don't resurface songs you've already liked
+  sessionActive = true;
+
+  await refillQueue();   // initial batch
+  clearInterval(spin);
+
+  if(songQueue.length === 0){
+    loadMsg.textContent = "Couldn't find previews — check your connection or try different answers.";
+    return;
+  }
+  updateDeckHead();
+  show('screen-swipe');
+  loadNextCard();
+}
+
+function fetchTerm(term, limit=50){
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=US`;
+  return fetch(url).then(r=>r.json()).then(d=>d.results||[]);
+}
+
+// Pick the next search term. Lean mostly toward liked GENRES (lots of different
+// artists in the same style) and only occasionally the exact liked artist, so
+// recommendations stay similar without repeating one artist.
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+function nextTerm(){
+  const likedArtists = Object.keys(taste.artists).filter(a=>taste.artists[a] > 0);
+  const likedGenres  = Object.keys(taste.genres).filter(g=>taste.genres[g] > 0);
+  const r = Math.random();
+  if(likedGenres.length  && r < 0.55) return pick(likedGenres) + ' hits';  // similar style, many artists
+  if(likedArtists.length && r < 0.68) return pick(likedArtists);           // a little more from a loved artist
+  if(termPtr < termPool.length) return termPool[termPtr++];
+  if(artistPool.length) return pick(artistPool);
+  termPtr = 0; shuffle(termPool);
+  return termPool[termPtr++] || 'popular hits';
+}
+
+// A song is blocked if it's from an artist you passed on, or a style you keep
+// rejecting — these never get queued again.
+function isBlocked(s){
+  if((taste.artists[s.artistName]||0) < 0) return true;        // any disliked artist
+  if((taste.genres[s.primaryGenreName]||0) <= -3) return true; // a genre you keep passing on
+  return false;
+}
+
+// How well a song matches the user's swipes so far. GENRE (style) is weighted
+// heaviest so similar songs by *different* artists rank highly; the liked artist
+// only gets a small nudge so they don't dominate.
+function scoreSong(s){
+  const a = taste.artists[s.artistName] || 0;
+  const g = taste.genres[s.primaryGenreName] || 0;
+  return a*0.5 + g*2;
+}
+
+// Space songs out so the same artist never appears within `gap` cards of itself
+// (when other artists are available). `seed` (e.g. the on-screen card) is counted
+// in the gap window but not emitted. This is what prevents artist repetition.
+function spreadArtists(list, gap, seed){
+  const pending = list.slice(), out = seed ? [seed] : [];
+  const start = out.length;
+  while(pending.length){
+    let idx = pending.findIndex(s => !out.slice(-gap).some(o => o.artistName === s.artistName));
+    if(idx === -1) idx = 0;                 // no non-repeating option left — take the next
+    out.push(pending.splice(idx, 1)[0]);
+  }
+  return out.slice(start);
+}
+
+// Reorder only the *upcoming* cards (never index 0, which is on screen): rank by
+// style match, then spread artists apart so you get similar-but-varied songs.
+function reorderTail(){
+  if(songQueue.length <= 2) return;
+  const head = songQueue[0];
+  const scored = songQueue.slice(1)
+    .sort((a,b)=> (scoreSong(b)+Math.random()*0.8) - (scoreSong(a)+Math.random()*0.8));
+  songQueue = [head, ...spreadArtists(scored, 4, head)];
+}
+
+// Top up the queue with fresh, unseen songs. Runs in the background as you swipe.
+async function refillQueue(){
+  if(fetching) return;
+  fetching = true;
+  let tries = 0;
+  while(songQueue.length < 12 && tries < 8){
+    tries++;
+    let list = [];
+    try { list = await fetchTerm(nextTerm(), 50); }
+    catch(e){ break; }
+    const fresh = list.filter(s=>
+      s.previewUrl && s.artworkUrl100 && !seenIds.has(s.trackId) && !isBlocked(s)
+    );
+    fresh.forEach(s=>{ seenIds.add(s.trackId); if(s.artistName) artistPool.push(s.artistName); });
+    shuffle(fresh);
+    songQueue.push(...fresh);
+  }
+  reorderTail();   // surface best-matching songs next
+  fetching = false;
+  updateDeckHead();
+  // If a card was waiting on an empty deck, show it now.
+  if(pendingLoad && songQueue.length){ pendingLoad = false; loadNextCard(); }
+}
+
+// After a like, cue up similar songs by DIFFERENT artists: fetch same-style
+// tracks, keep one per artist, and skip the artist you just liked (and anything
+// blocked) so you discover new-but-similar music instead of the same artist again.
+async function boostFromLike(song){
+  const genre = song.primaryGenreName;
+  if(!genre) return;
+  const ok = s => s.previewUrl && s.artworkUrl100 && !isBlocked(s) && !seenIds.has(s.trackId)
+                  && s.artistName !== song.artistName;   // different artist than the one liked
+  try {
+    const lists = await Promise.all(
+      [genre + ' hits', genre + ' essentials'].map(q=> fetchTerm(q, 40).then(l=>l.filter(ok)).catch(()=>[]))
+    );
+    const pool = [];
+    lists.forEach(l=> pool.push(...l));
+    shuffle(pool);
+    // Keep at most one song per artist so every recommendation is a new artist.
+    const usedArtists = new Set(), take = [];
+    for(const s of pool){
+      if(usedArtists.has(s.artistName)) continue;
+      usedArtists.add(s.artistName); seenIds.add(s.trackId); artistPool.push(s.artistName);
+      take.push(s);
+      if(take.length >= 6) break;
+    }
+    if(take.length){
+      songQueue.splice(1, 0, ...take);   // right behind the current card
+      reorderTail();
+      updateDeckHead();
+    }
+  } catch(e){}
+}
+
+// After a pass, drop every queued song that's now blocked (that artist / style).
+function pruneBlocked(){
+  for(let i=songQueue.length-1; i>=1; i--){
+    if(isBlocked(songQueue[i])) songQueue.splice(i,1);
+  }
+}
+
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } }
+
+// ---------- Swipe deck ----------
+function updateDeckHead(){
+  document.getElementById('deck-count').textContent = 'Endless mix ∞';
+  document.getElementById('deck-likes').textContent = `♥ ${liked.length} liked ›`;
+}
+
+function loadNextCard(){
+  stopAudio();
+  const deck = document.getElementById('deck');
+  deck.innerHTML = '';
+  if(songQueue.length === 0){
+    // Deck momentarily empty — show a loader and resume once more songs arrive.
+    deck.innerHTML = '<div class="card" style="align-items:center;justify-content:center;"><div class="spinner"></div></div>';
+    currentCard = null;
+    pendingLoad = true;
+    refillQueue();
+    return;
+  }
+  // Keep the deck endless: top up in the background whenever it runs low.
+  if(songQueue.length < 8) refillQueue();
+
+  // render up to 2 cards for depth (top interactive)
+  const song = songQueue[0];
+  const behind = songQueue[1];
+  if(behind){ deck.appendChild(buildCard(behind, true)); }
+  const top = buildCard(song, false);
+  deck.appendChild(top);
+  currentCard = top;
+  attachDrag(top, song);
+  updateDeckHead();
+
+  // auto-play preview
+  playSong(song);
+}
+
+function buildCard(song, isBehind){
+  const art = (song.artworkUrl100||'').replace('100x100','600x600');
+  const card = document.createElement('div');
+  card.className = 'card';
+  if(isBehind){ card.style.transform = 'scale(0.94) translateY(10px)'; card.style.filter='brightness(0.7)'; }
+  const genre = song.primaryGenreName || 'Music';
+  card.innerHTML = `
+    <div class="prog"><div></div></div>
+    <div class="playbtn">▶</div>
+    <span class="stamp like">LIKE</span>
+    <span class="stamp nope">NOPE</span>
+    <div class="art" style="background-image:url('${art}')"></div>
+    <div class="meta">
+      <div class="track">${escapeHtml(song.trackName||'Unknown')}</div>
+      <div class="artist">${escapeHtml(song.artistName||'')}</div>
+      <span class="genre">${escapeHtml(genre)}</span>
+    </div>`;
+  return card;
+}
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Drag / swipe physics
+function attachDrag(card, song){
+  let startX=0, startY=0, dx=0, dy=0, dragging=false;
+  const likeStamp = card.querySelector('.stamp.like');
+  const nopeStamp = card.querySelector('.stamp.nope');
+  const playBtn = card.querySelector('.playbtn');
+
+  playBtn.addEventListener('click', (e)=>{ e.stopPropagation(); togglePlay(); });
+
+  function down(x,y){ dragging=true; startX=x; startY=y; card.style.transition='none'; }
+  function move(x,y){
+    if(!dragging) return;
+    dx = x-startX; dy = y-startY;
+    const rot = dx/14;
+    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg)`;
+    const p = Math.min(Math.abs(dx)/120, 1);
+    if(dx>0){ likeStamp.style.opacity=p; nopeStamp.style.opacity=0; }
+    else { nopeStamp.style.opacity=p; likeStamp.style.opacity=0; }
+  }
+  function up(){
+    if(!dragging) return; dragging=false;
+    card.style.transition='transform .3s ease, opacity .3s ease';
+    if(Math.abs(dx) > 110){
+      commitSwipe(dx>0?'right':'left', song, card);
+    } else {
+      card.style.transform=''; likeStamp.style.opacity=0; nopeStamp.style.opacity=0;
+    }
+    dx=0; dy=0;
+  }
+
+  // touch
+  card.addEventListener('touchstart', e=>{ down(e.touches[0].clientX, e.touches[0].clientY); }, {passive:true});
+  card.addEventListener('touchmove', e=>{ move(e.touches[0].clientX, e.touches[0].clientY); }, {passive:true});
+  card.addEventListener('touchend', up);
+  // mouse
+  card.addEventListener('mousedown', e=>{ down(e.clientX, e.clientY);
+    const mm=ev=>move(ev.clientX,ev.clientY);
+    const mu=()=>{ up(); window.removeEventListener('mousemove',mm); window.removeEventListener('mouseup',mu); };
+    window.addEventListener('mousemove',mm); window.addEventListener('mouseup',mu);
+  });
+}
+
+function commitSwipe(dir, song, card){
+  const off = dir==='right' ? window.innerWidth : -window.innerWidth;
+  card.style.transform = `translate(${off}px, -40px) rotate(${dir==='right'?30:-30}deg)`;
+  card.style.opacity = '0';
+
+  // Learn from the swipe: nudge this artist & genre up (like) or down (pass).
+  const a = song.artistName, g = song.primaryGenreName;
+  if(dir==='right'){
+    taste.artists[a] = (taste.artists[a]||0) + 2;
+    taste.genres[g]  = (taste.genres[g]||0) + 1;
+    if(!liked.some(s=>s.trackId===song.trackId)){ liked.push(song); saveLiked(); refreshWelcomeLiked(); }
+    toast('♥ Liked — finding similar songs');
+    reorderTail();          // surface similar songs from what's already queued
+    songQueue.shift();
+    // Make the very next card a DIFFERENT artist than the one just liked.
+    if(songQueue.length > 1 && songQueue[0].artistName === a){
+      const j = songQueue.findIndex((s,i)=> i>=1 && s.artistName !== a);
+      if(j > 0){ songQueue.unshift(songQueue.splice(j,1)[0]); }
+    }
+    boostFromLike(song);     // pull in similar songs by other artists for the next cards
+  } else {
+    taste.artists[a] = (taste.artists[a]||0) - 2;
+    taste.genres[g]  = (taste.genres[g]||0) - 1;
+    pruneBlocked();          // drop queued songs from now-blocked artists/styles
+    reorderTail();
+    songQueue.shift();
+  }
+  setTimeout(loadNextCard, 260);
+}
+
+function btnSwipe(dir){
+  if(!currentCard || songQueue.length===0) return;
+  const song = songQueue[0];
+  const stamp = currentCard.querySelector(dir==='right'?'.stamp.like':'.stamp.nope');
+  if(stamp) stamp.style.opacity=1;
+  currentCard.style.transition='transform .3s ease, opacity .3s ease';
+  commitSwipe(dir, song, currentCard);
+}
+
+// ---------- Audio ----------
+function playSong(song){
+  audio.src = song.previewUrl;
+  audio.currentTime = 0;
+  audio.play().then(()=>setPlayIcon(true)).catch(()=>setPlayIcon(false));
+}
+function togglePlay(){
+  if(audio.paused){ audio.play().then(()=>setPlayIcon(true)).catch(()=>{}); }
+  else { audio.pause(); setPlayIcon(false); }
+}
+// Replay the current preview from the beginning.
+function restartSong(){
+  audio.currentTime = 0;
+  audio.play().then(()=>setPlayIcon(true)).catch(()=>{});
+}
+function stopAudio(){ audio.pause(); audio.currentTime=0; setPlayIcon(false); }
+function setPlayIcon(playing){
+  const t=document.getElementById('play-toggle'); t.textContent = playing?'❚❚':'▶';
+  if(currentCard){ const pb=currentCard.querySelector('.playbtn'); if(pb) pb.textContent = playing?'❚❚':'▶'; }
+}
+audio.addEventListener('timeupdate', ()=>{
+  if(!currentCard || !audio.duration) return;
+  const bar = currentCard.querySelector('.prog > div');
+  if(bar) bar.style.width = (audio.currentTime/audio.duration*100)+'%';
+});
+audio.addEventListener('ended', ()=>setPlayIcon(false));
+
+// ---------- Keyboard ----------
+document.addEventListener('keydown', e=>{
+  if(!document.getElementById('screen-swipe').classList.contains('active')) return;
+  if(e.key==='ArrowRight') btnSwipe('right');
+  else if(e.key==='ArrowLeft') btnSwipe('left');
+  else if(e.key===' '){ e.preventDefault(); togglePlay(); }
+});
+
+// ---------- Results / liked-songs library ----------
+function finish(){
+  stopAudio();
+  // The action button either returns to the deck or starts a new taste test.
+  const action = document.getElementById('results-action');
+  action.textContent = sessionActive ? 'Keep swiping →' : 'Take the taste test →';
+  document.getElementById('results-secondary').style.display = sessionActive ? 'block' : 'none';
+  document.getElementById('results-clear').style.display = liked.length ? 'block' : 'none';
+  const list = document.getElementById('liked-list');
+  list.innerHTML='';
+  document.getElementById('results-sub').textContent =
+    liked.length ? `${liked.length} song${liked.length>1?'s':''} saved. Tap any to preview.` : '';
+  if(liked.length===0){
+    list.innerHTML = '<div class="empty">No likes yet 🎧<br>Swipe right on songs you love and they\'ll show up here.</div>';
+  } else {
+    liked.forEach(song=>{
+      const art=(song.artworkUrl100||'');
+      const row=document.createElement('div');
+      row.className='liked';
+      row.innerHTML=`<img src="${art}" alt=""><div class="info"><div class="t">${escapeHtml(song.trackName)}</div><div class="a">${escapeHtml(song.artistName)}</div></div><span class="mini">▶</span>`;
+      row.onclick=()=>{
+        if(audio.src===song.previewUrl && !audio.paused){ audio.pause(); row.querySelector('.mini').textContent='▶'; return; }
+        document.querySelectorAll('.liked .mini').forEach(m=>m.textContent='▶');
+        audio.src=song.previewUrl; audio.play();
+        row.querySelector('.mini').textContent='❚❚';
+        audio.onended=()=>row.querySelector('.mini').textContent='▶';
+      };
+      list.appendChild(row);
+    });
+  }
+  show('screen-results');
+}
+
+// Return to the endless deck from the playlist view without losing progress.
+function resumeSwiping(){
+  show('screen-swipe');
+  updateDeckHead();
+  loadNextCard();
+}
+// Primary results button: resume the deck if one's running, else start a new test.
+function resultsAction(){ sessionActive ? resumeSwiping() : startQuiz(); }
+
+function restart(){
+  stopAudio();
+  qIndex=0; answers = QUIZ.map(q => q.multi ? [] : null);
+  songQueue=[]; currentCard=null;   // keep the liked library
+  termPool=[]; termPtr=0; seenIds.clear(); artistPool=[]; fetching=false; pendingLoad=false;
+  taste = { artists:{}, genres:{} };
+  sessionActive = false;
+  refreshWelcomeLiked();
+  show('screen-welcome');
+}
+
+// ---------- Startup: restore the liked library ----------
+loadLiked();
+refreshWelcomeLiked();
+</script>
+</body>
+</html>
