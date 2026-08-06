@@ -65,9 +65,24 @@
   /* ---------- Welcome ---------- */
   .hero { text-align: center; margin: auto 0; }
   .hero h1 { font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -1px; margin-bottom: 14px; }
-  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip:text; color: transparent; }
+  .hero h1 .grad { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip:text; color: transparent; }
   .hero p { color: var(--muted); font-size: 16px; line-height: 1.5; margin-bottom: 30px; padding: 0 10px; }
   .hero .emoji { font-size: 64px; margin-bottom: 18px; display:block; }
+
+  .lang-picker { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 26px; }
+  .lang-picker-icon { font-size: 15px; opacity: 0.8; }
+  .lang-picker select {
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 14px;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lang-picker select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   .btn {
     border: none;
@@ -230,11 +245,15 @@
   <!-- Welcome -->
   <section class="screen active" id="screen-welcome">
     <div class="hero">
+      <div class="lang-picker">
+        <span class="lang-picker-icon">🌐</span>
+        <select id="lang-select" onchange="setLanguage(this.value)"></select>
+      </div>
       <span class="emoji">🎵</span>
-      <h1>Swipe your way to<br><span>your next anthem</span></h1>
-      <p>Take a 5-question taste test, then swipe right on songs you love and left on the ones you don't. We'll build you a playlist as you go.</p>
-      <button class="btn" onclick="startQuiz()">Take the taste test →</button>
-      <button class="btn ghost" id="welcome-liked" onclick="openLibrary()" style="margin-top:12px; display:none;">♥ Your liked songs (<span id="welcome-liked-count">0</span>)</button>
+      <h1><span id="welcome-title1">Swipe your way to</span><br><span class="grad" id="welcome-title2">your next anthem</span></h1>
+      <p id="welcome-desc">Take a 5-question taste test, then swipe right on songs you love and left on the ones you don't. We'll build you a playlist as you go.</p>
+      <button class="btn" id="welcome-cta" onclick="startQuiz()">Take the taste test →</button>
+      <button class="btn ghost" id="welcome-liked" onclick="openLibrary()" style="margin-top:12px; display:none;"></button>
     </div>
   </section>
 
@@ -257,7 +276,7 @@
   <section class="screen" id="screen-loading">
     <div class="loading">
       <div class="spinner"></div>
-      <p id="load-msg">Curating songs for your taste…</p>
+      <p id="load-msg"></p>
     </div>
   </section>
 
@@ -270,19 +289,19 @@
       </div>
       <div class="deck" id="deck"></div>
       <div class="controls">
-        <button class="cbtn small nope" onclick="btnSwipe('left')" title="Pass">✕</button>
-        <button class="cbtn small restart" onclick="restartSong()" title="Restart song">↻</button>
+        <button class="cbtn small nope" id="btn-pass" onclick="btnSwipe('left')" title="Pass">✕</button>
+        <button class="cbtn small restart" id="btn-restart" onclick="restartSong()" title="Restart song">↻</button>
         <button class="cbtn big replay" id="play-toggle" onclick="togglePlay()" title="Play / pause">▶</button>
-        <button class="cbtn small like" onclick="btnSwipe('right')" title="Like">♥</button>
+        <button class="cbtn small like" id="btn-like" onclick="btnSwipe('right')" title="Like">♥</button>
       </div>
-      <div class="hint">Drag to swipe · ▶ play/pause · ↻ restart the preview</div>
+      <div class="hint" id="swipe-hint">Drag to swipe · ▶ play/pause · ↻ restart the preview</div>
     </div>
   </section>
 
   <!-- Results -->
   <section class="screen" id="screen-results">
     <div class="results">
-      <h2>Your liked songs 🔥</h2>
+      <h2 id="results-title">Your liked songs 🔥</h2>
       <div class="sub" id="results-sub"></div>
       <div class="liked-list" id="liked-list"></div>
       <div style="display:flex; gap:12px;">
@@ -306,64 +325,663 @@
 
 // ---------- Quiz definition ----------
 // Each option carries iTunes search "terms" that get weighted into the query pool.
+// Every question/option has a stable `id` — used as the lookup key for
+// translations and genre-matching so those never depend on the display
+// language or English label text (see UI, QUIZ_I18N, GENRE_ALIASES below).
 const QUIZ = [
   {
+    id:'mood',
     title: "What are you in the mood for?",
     sub: "Pick any vibes that fit — one or more.",
     multi: true,
     options: [
-      { emoji:"🔥", label:"Hype",    desc:"high energy", terms:["hip hop hits","edm party","trap anthem","dance"] },
-      { emoji:"😌", label:"Chill",   desc:"laid back",   terms:["lofi chill","indie chill","r&b slow jams","acoustic"] },
-      { emoji:"💔", label:"In feels",desc:"emotional",   terms:["sad songs","emotional ballad","heartbreak","piano"] },
-      { emoji:"🎉", label:"Feel-good",desc:"happy",      terms:["feel good pop","summer hits","funk groove","upbeat"] },
+      { id:'hype',     emoji:"🔥", label:"Hype",    desc:"high energy", terms:["hip hop hits","edm party","trap anthem","dance"] },
+      { id:'chill',     emoji:"😌", label:"Chill",   desc:"laid back",   terms:["lofi chill","indie chill","r&b slow jams","acoustic"] },
+      { id:'feels',     emoji:"💔", label:"In feels",desc:"emotional",   terms:["sad songs","emotional ballad","heartbreak","piano"] },
+      { id:'feelgood',  emoji:"🎉", label:"Feel-good",desc:"happy",      terms:["feel good pop","summer hits","funk groove","upbeat"] },
     ]
   },
   {
+    id:'genre',
     title: "Which genres pull you in?",
     sub: "Choose as many as you like.",
     multi: true,
     options: [
-      { emoji:"🎤", label:"Pop",     desc:"", terms:["pop hits 2020s","top 40 pop"] },
-      { emoji:"🎧", label:"Hip-Hop", desc:"", terms:["hip hop","rap hits"] },
-      { emoji:"🎸", label:"Rock / Indie", desc:"", terms:["indie rock","alternative rock"] },
-      { emoji:"🪩", label:"Electronic", desc:"", terms:["electronic dance","house music"] },
-      { emoji:"🎷", label:"R&B / Soul", desc:"", terms:["r&b soul","neo soul"] },
-      { emoji:"🤠", label:"Country / Folk", desc:"", terms:["country hits","folk americana"] },
+      { id:'pop',         emoji:"🎤", label:"Pop",     desc:"", terms:["pop hits 2020s","top 40 pop"] },
+      { id:'hiphop',       emoji:"🎧", label:"Hip-Hop", desc:"", terms:["hip hop","rap hits"] },
+      { id:'rockIndie',    emoji:"🎸", label:"Rock / Indie", desc:"", terms:["indie rock","alternative rock"] },
+      { id:'electronic',   emoji:"🪩", label:"Electronic", desc:"", terms:["electronic dance","house music"] },
+      { id:'rnbSoul',       emoji:"🎷", label:"R&B / Soul", desc:"", terms:["r&b soul","neo soul"] },
+      { id:'countryFolk',  emoji:"🤠", label:"Country / Folk", desc:"", terms:["country hits","folk americana"] },
     ]
   },
   {
+    id:'era',
     title: "Pick your eras",
     sub: "Where does your taste live? Pick any.",
     multi: true,
     options: [
-      { emoji:"💿", label:"Now",   desc:"2020s",  terms:["hits 2023","hits 2024","new music"] },
-      { emoji:"📱", label:"2010s", desc:"throwbacks", terms:["2010s hits","2015 hits"] },
-      { emoji:"📀", label:"2000s", desc:"nostalgia", terms:["2000s hits","2000s pop"] },
-      { emoji:"📻", label:"Classic", desc:"'70s–'90s", terms:["80s hits","classic rock","90s hits"] },
+      { id:'now',     emoji:"💿", label:"Now",   desc:"2020s",  terms:["hits 2023","hits 2024","new music"] },
+      { id:'y2010s',  emoji:"📱", label:"2010s", desc:"throwbacks", terms:["2010s hits","2015 hits"] },
+      { id:'y2000s',  emoji:"📀", label:"2000s", desc:"nostalgia", terms:["2000s hits","2000s pop"] },
+      { id:'classic', emoji:"📻", label:"Classic", desc:"'70s–'90s", terms:["80s hits","classic rock","90s hits"] },
     ]
   },
   {
+    id:'tempo',
     title: "How do you like your tempo?",
     sub: "",
     options: [
-      { emoji:"🐢", label:"Slow & moody", desc:"", terms:["slow ballad","moody"] },
-      { emoji:"🚶", label:"Mid groove",   desc:"", terms:["groove","mid tempo"] },
-      { emoji:"🏃", label:"Fast & loud",  desc:"", terms:["fast upbeat","high energy"] },
-      { emoji:"🎚️", label:"Surprise me",  desc:"", terms:["popular hits"] },
+      { id:'slow',     emoji:"🐢", label:"Slow & moody", desc:"", terms:["slow ballad","moody"] },
+      { id:'mid',      emoji:"🚶", label:"Mid groove",   desc:"", terms:["groove","mid tempo"] },
+      { id:'fast',     emoji:"🏃", label:"Fast & loud",  desc:"", terms:["fast upbeat","high energy"] },
+      { id:'surprise', emoji:"🎚️", label:"Surprise me",  desc:"", terms:["popular hits"] },
     ]
   },
   {
+    id:'adventure',
     title: "Last one — how adventurous are you?",
     sub: "This decides how far off the beaten path we go.",
     options: [
-      { emoji:"🛡️", label:"Play the hits", desc:"familiar", terms:["greatest hits","chart toppers"] },
-      { emoji:"🧭", label:"Mix it up",     desc:"balanced", terms:["popular","essentials"] },
-      { emoji:"🌌", label:"Deep cuts",     desc:"discover", terms:["underground","indie discovery","hidden gems"] },
+      { id:'hits',   emoji:"🛡️", label:"Play the hits", desc:"familiar", terms:["greatest hits","chart toppers"] },
+      { id:'mix',    emoji:"🧭", label:"Mix it up",     desc:"balanced", terms:["popular","essentials"] },
+      { id:'deep',   emoji:"🌌", label:"Deep cuts",     desc:"discover", terms:["underground","indie discovery","hidden gems"] },
     ]
   },
 ];
 
+// Maps each "Which genres pull you in?" option to the Apple genre-name keywords
+// (from a song's primaryGenreName, lowercased) that count as "that genre" — used
+// to keep the deck locked to the quiz's chosen genres early on. See genreLockStrength().
+const GENRE_ALIASES = {
+  pop: ['pop'],
+  hiphop: ['hip-hop','rap'],
+  rockIndie: ['rock','alternative','indie'],
+  electronic: ['dance','electronic','house','techno','edm'],
+  rnbSoul: ['r&b','soul'],
+  countryFolk: ['country','folk','americana'],
+};
+
+// Apple is inconsistent about genre-tag language: the SAME storefront can
+// return a track's primaryGenreName in English OR in the local script,
+// seemingly per-track (e.g. KR gives some tracks "Hip-Hop/Rap" and others
+// "힙합/랩"). GENRE_ALIASES alone (English keywords) can't match the native
+// versions, so for storefronts where this matters, also check these.
+const GENRE_ALIASES_NATIVE = {
+  ko: { pop:['팝'], hiphop:['힙합','랩'], rockIndie:['록','얼터너티브','인디'], electronic:['댄스','일렉트로닉','하우스'], rnbSoul:['소울'], countryFolk:['컨트리','포크'] },
+  ja: { pop:['ポップ'], hiphop:['ヒップホップ','ラップ'], rockIndie:['ロック','オルタナティブ','インディー'], electronic:['ダンス','エレクトロニック','ハウス'], rnbSoul:['ソウル'], countryFolk:['カントリー','フォーク'] },
+  zh: { pop:['流行'], hiphop:['嘻哈','说唱'], rockIndie:['摇滚','独立'], electronic:['舞曲','电子'], rnbSoul:['灵魂乐'], countryFolk:['民谣','乡村'] },
+};
+
+// ---------- Languages ----------
+// `country` picks the Apple/iTunes storefront to search (biases results toward
+// that region's catalog and charts). Add more languages by extending LANGUAGES,
+// UI, and (optionally) GENRE_TERMS_BY_LANG — everything else falls back to
+// English automatically for any key that isn't translated yet.
+const LANGUAGES = [
+  { code:'en', label:'English',   flag:'🇺🇸', country:'US' },
+  { code:'es', label:'Español',   flag:'🇪🇸', country:'ES' },
+  { code:'fr', label:'Français',  flag:'🇫🇷', country:'FR' },
+  { code:'pt', label:'Português', flag:'🇧🇷', country:'BR' },
+  { code:'de', label:'Deutsch',   flag:'🇩🇪', country:'DE' },
+  { code:'it', label:'Italiano',  flag:'🇮🇹', country:'IT' },
+  { code:'hi', label:'हिन्दी',     flag:'🇮🇳', country:'IN' },
+  { code:'ko', label:'한국어',     flag:'🇰🇷', country:'KR' },
+  { code:'ja', label:'日本語',     flag:'🇯🇵', country:'JP' },
+  { code:'zh', label:'中文',      flag:'🇨🇳', country:'CN' },
+];
+
+// Best-effort "is this song actually in the selected language" check. Apple's
+// API has no language field, so we combine two signals: (1) Unicode script
+// detection in the title/artist — reliable for Korean/Japanese/Chinese, which
+// use distinctive alphabets; (2) genre-tag hints — Apple often tags a track's
+// regional genre (K-Pop, Bollywood, MPB, Deutschrap, etc.), so we reject
+// anything clearly tagged as a DIFFERENT language's genre. Chinese storefronts
+// return genre names already in Chinese characters (not English), so zh relies
+// on script detection first. Hindi content on Apple is almost always titled in
+// Latin/romanized text (not Devanagari), so hi relies on genre hints like the
+// other Latin-titled languages rather than script detection. For all-Latin-
+// script languages (en/es/fr/pt/de/it/hi) this can't be perfect without a
+// lyrics-language API, but combined with the per-language storefront and
+// localized search terms it's a solid filter.
+const HANGUL_RE = /[가-힣]/;                    // Korean
+const KANA_RE = /[぀-ヿㇰ-ㇿ]/;                   // Japanese Hiragana/Katakana (Kanji excluded — shared with Chinese)
+const HAN_RE = /[一-鿿㐀-䶿]/;                    // CJK Han ideographs (Chinese Hanzi + Japanese Kanji)
+const DEVANAGARI_RE = /[ऀ-ॿ]/;                  // Hindi
+const OTHER_FOREIGN_SCRIPT_RE = /[؀-ۿЀ-ӿ]/;     // Arabic/Cyrillic — none of our languages use these
+const LANG_GENRE_HINTS = {
+  es: ['latino','español','regional mexican','tejano'],
+  fr: ['french','français','chanson'],
+  pt: ['brazilian','brasileiro','mpb','sertanejo','samba','forró','pagode'],
+  de: ['deutschrap','deutsch','german'],
+  it: ['italiana','italiano','italian'],
+  hi: ['bollywood','indian','desi','punjabi'],
+  ko: ['k-pop','korean'],
+  ja: ['j-pop','japanese','anime'],
+  zh: ['mandopop','cantopop','mandarin','chinese'],
+};
+const ALL_LANG_GENRE_HINTS = Object.values(LANG_GENRE_HINTS).flat();
+
+function matchesLanguage(s){
+  const name = (s.trackName||'') + ' ' + (s.artistName||'');
+  const genre = (s.primaryGenreName||'').toLowerCase();
+
+  if(lang === 'ko') return HANGUL_RE.test(name) || genre.includes('k-pop') || genre.includes('korean');
+  if(lang === 'ja') return KANA_RE.test(name) || genre.includes('j-pop') || genre.includes('japanese') || genre.includes('anime');
+  if(lang === 'zh') return (HAN_RE.test(name) && !KANA_RE.test(name)) || LANG_GENRE_HINTS.zh.some(h => genre.includes(h));
+
+  // Latin-titled languages (en/es/fr/pt/de/it/hi): reject a script none of
+  // them use, and reject any genre tag that clearly belongs to a DIFFERENT
+  // specific language. Devanagari isn't auto-rejected when Hindi itself is
+  // selected — Hindi content just happens to almost always be titled in Latin
+  // script on Apple, so this only matters for the rare native-script title.
+  const foreignScript = HANGUL_RE.test(name) || KANA_RE.test(name) || HAN_RE.test(name) || OTHER_FOREIGN_SCRIPT_RE.test(name)
+    || (lang !== 'hi' && DEVANAGARI_RE.test(name));
+  if(foreignScript) return false;
+  const myHints = LANG_GENRE_HINTS[lang] || [];
+
+  // Hindi needs a POSITIVE match (Bollywood/Indian/Punjabi/Desi genre tag),
+  // not just "isn't tagged as some other language" — India's storefront charts
+  // mix in a lot of generic-tagged English/global pop that would otherwise slip
+  // through (e.g. a Shawn Mendes track just tagged "Pop" isn't Hindi).
+  if(lang === 'hi') return myHints.some(h => genre.includes(h));
+
+  const otherHints = ALL_LANG_GENRE_HINTS.filter(h => !myHints.includes(h));
+  return !otherHints.some(h => genre.includes(h));
+}
+
+// UI copy per language. `en` is the source of truth — every other language
+// only needs the keys it has translated; anything missing falls back to `en`.
+// Parametrized strings are functions instead of plain strings.
+const UI = {
+  en: {
+    welcomeTitle1: "Swipe your way to",
+    welcomeTitle2: "your next anthem",
+    welcomeDesc: "Take a 5-question taste test, then swipe right on songs you love and left on the ones you don't. We'll build you a playlist as you go.",
+    takeTest: "Take the taste test →",
+    likedSongsBtn: n => `♥ Your liked songs (${n})`,
+    questionStep: (i,n) => `Question ${i} of ${n}`,
+    back: "Back",
+    next: "Next",
+    findSongs: "Find my songs 🎶",
+    loadingInitial: "Curating songs for your taste…",
+    loadingMsgs: ["Reading your vibe…","Digging through crates…","Matching beats to your taste…","Almost there…"],
+    loadError: "Couldn't reach the music service. Check your connection and try again.",
+    loadEmpty: "Couldn't find previews — check your connection or try different answers.",
+    endlessMix: "Endless mix ∞",
+    likedCount: n => `♥ ${n} liked ›`,
+    viewPlaylist: "View your playlist",
+    passTitle: "Pass",
+    restartTitle: "Restart song",
+    playPauseTitle: "Play / pause",
+    likeTitle: "Like",
+    hint: "Drag to swipe · ▶ play/pause · ↻ restart the preview",
+    likedToast: "♥ Liked — finding similar songs",
+    resultsTitle: "Your liked songs 🔥",
+    songsSaved: n => n===1 ? "1 song saved. Tap any to preview." : `${n} songs saved. Tap any to preview.`,
+    resultsEmpty: "No likes yet 🎧<br>Swipe right on songs you love and they'll show up here.",
+    startOver: "Start over",
+    keepSwiping: "Keep swiping →",
+    clearLiked: "Clear liked songs",
+    clearConfirm: n => `Remove all ${n} liked songs?`,
+  },
+  es: {
+    welcomeTitle1: "Desliza hacia",
+    welcomeTitle2: "tu próximo himno",
+    welcomeDesc: "Haz un test de gustos de 5 preguntas y desliza a la derecha las canciones que te encanten, y a la izquierda las que no. Iremos armando tu playlist sobre la marcha.",
+    takeTest: "Hacer el test →",
+    likedSongsBtn: n => `♥ Tus canciones favoritas (${n})`,
+    questionStep: (i,n) => `Pregunta ${i} de ${n}`,
+    back: "Atrás",
+    next: "Siguiente",
+    findSongs: "Buscar mis canciones 🎶",
+    loadingInitial: "Preparando canciones a tu gusto…",
+    loadingMsgs: ["Leyendo tu estilo…","Buscando entre discos…","Combinando ritmos con tu gusto…","Ya casi…"],
+    loadError: "No se pudo conectar con el servicio de música. Revisa tu conexión e inténtalo de nuevo.",
+    loadEmpty: "No encontramos vistas previas — revisa tu conexión o prueba otras respuestas.",
+    endlessMix: "Mezcla infinita ∞",
+    likedCount: n => `♥ ${n} favoritas ›`,
+    viewPlaylist: "Ver tu playlist",
+    passTitle: "Pasar",
+    restartTitle: "Reiniciar canción",
+    playPauseTitle: "Reproducir / pausar",
+    likeTitle: "Me gusta",
+    hint: "Desliza para elegir · ▶ reproducir/pausar · ↻ reiniciar la vista previa",
+    likedToast: "♥ Te gustó — buscando canciones similares",
+    resultsTitle: "Tus canciones favoritas 🔥",
+    songsSaved: n => n===1 ? "1 canción guardada. Toca cualquiera para escuchar." : `${n} canciones guardadas. Toca cualquiera para escuchar.`,
+    resultsEmpty: "Aún no tienes favoritas 🎧<br>Desliza a la derecha las canciones que te gusten y aparecerán aquí.",
+    startOver: "Empezar de nuevo",
+    keepSwiping: "Seguir deslizando →",
+    clearLiked: "Borrar canciones favoritas",
+    clearConfirm: n => `¿Eliminar las ${n} canciones favoritas?`,
+    quiz: {
+      mood: { title:"¿Qué se te antoja escuchar?", sub:"Elige los ambientes que quieras — uno o más.", options:{
+        hype:{label:"Energía",desc:"alta energía"}, chill:{label:"Relax",desc:"tranquilo"},
+        feels:{label:"Sentimental",desc:"emotivo"}, feelgood:{label:"Buen rollo",desc:"feliz"} } },
+      genre: { title:"¿Qué géneros te atraen?", sub:"Elige todos los que quieras.", options:{
+        pop:{label:"Pop",desc:""}, hiphop:{label:"Hip-Hop",desc:""}, rockIndie:{label:"Rock / Indie",desc:""},
+        electronic:{label:"Electrónica",desc:""}, rnbSoul:{label:"R&B / Soul",desc:""}, countryFolk:{label:"Country / Folk",desc:""} } },
+      era: { title:"Elige tus épocas", sub:"¿Dónde vive tu estilo? Elige las que quieras.", options:{
+        now:{label:"Ahora",desc:"2020s"}, y2010s:{label:"2010s",desc:"recuerdos"},
+        y2000s:{label:"2000s",desc:"nostalgia"}, classic:{label:"Clásicos",desc:"'70s–'90s"} } },
+      tempo: { title:"¿Cómo te gusta el ritmo?", sub:"", options:{
+        slow:{label:"Lento y melancólico",desc:""}, mid:{label:"Ritmo medio",desc:""},
+        fast:{label:"Rápido y fuerte",desc:""}, surprise:{label:"Sorpréndeme",desc:""} } },
+      adventure: { title:"Última — ¿qué tan aventurero eres?", sub:"Esto decide cuánto nos alejamos de lo conocido.", options:{
+        hits:{label:"Los éxitos",desc:"conocido"}, mix:{label:"Un poco de todo",desc:"equilibrado"}, deep:{label:"Joyas ocultas",desc:"descubrir"} } },
+    },
+  },
+  fr: {
+    welcomeTitle1: "Swipez vers",
+    welcomeTitle2: "votre prochain hymne",
+    welcomeDesc: "Faites un test de goût en 5 questions, puis swipez à droite les titres que vous aimez et à gauche ceux que vous n'aimez pas. On vous construit une playlist au fur et à mesure.",
+    takeTest: "Faire le test →",
+    likedSongsBtn: n => `♥ Vos titres aimés (${n})`,
+    questionStep: (i,n) => `Question ${i} sur ${n}`,
+    back: "Retour",
+    next: "Suivant",
+    findSongs: "Trouver mes titres 🎶",
+    loadingInitial: "Préparation de titres selon vos goûts…",
+    loadingMsgs: ["Analyse de votre style…","Fouille dans les bacs…","Association des sons à vos goûts…","Presque prêt…"],
+    loadError: "Impossible de contacter le service musical. Vérifiez votre connexion et réessayez.",
+    loadEmpty: "Aucun extrait trouvé — vérifiez votre connexion ou changez vos réponses.",
+    endlessMix: "Mix infini ∞",
+    likedCount: n => `♥ ${n} aimé${n>1?'s':''} ›`,
+    viewPlaylist: "Voir votre playlist",
+    passTitle: "Passer",
+    restartTitle: "Relancer le titre",
+    playPauseTitle: "Lecture / pause",
+    likeTitle: "J'aime",
+    hint: "Glissez pour swiper · ▶ lecture/pause · ↻ relancer l'extrait",
+    likedToast: "♥ Aimé — recherche de titres similaires",
+    resultsTitle: "Vos titres aimés 🔥",
+    songsSaved: n => n===1 ? "1 titre enregistré. Touchez-le pour l'écouter." : `${n} titres enregistrés. Touchez-en un pour l'écouter.`,
+    resultsEmpty: "Aucun titre aimé pour l'instant 🎧<br>Swipez à droite les titres que vous aimez et ils apparaîtront ici.",
+    startOver: "Recommencer",
+    keepSwiping: "Continuer à swiper →",
+    clearLiked: "Effacer les titres aimés",
+    clearConfirm: n => `Supprimer les ${n} titres aimés ?`,
+    quiz: {
+      mood: { title:"Quelle ambiance recherchez-vous ?", sub:"Choisissez toutes les ambiances qui vous correspondent.", options:{
+        hype:{label:"Énergique",desc:"haute énergie"}, chill:{label:"Détente",desc:"tranquille"},
+        feels:{label:"Émotions",desc:"émotionnel"}, feelgood:{label:"Feel-good",desc:"joyeux"} } },
+      genre: { title:"Quels genres vous attirent ?", sub:"Choisissez-en autant que vous voulez.", options:{
+        pop:{label:"Pop",desc:""}, hiphop:{label:"Hip-Hop",desc:""}, rockIndie:{label:"Rock / Indie",desc:""},
+        electronic:{label:"Électro",desc:""}, rnbSoul:{label:"R&B / Soul",desc:""}, countryFolk:{label:"Country / Folk",desc:""} } },
+      era: { title:"Choisissez vos époques", sub:"D'où vient votre style ? Choisissez-en autant que vous voulez.", options:{
+        now:{label:"Maintenant",desc:"2020s"}, y2010s:{label:"2010s",desc:"souvenirs"},
+        y2000s:{label:"2000s",desc:"nostalgie"}, classic:{label:"Classique",desc:"'70s–'90s"} } },
+      tempo: { title:"Comment aimez-vous le tempo ?", sub:"", options:{
+        slow:{label:"Lent et mélancolique",desc:""}, mid:{label:"Tempo moyen",desc:""},
+        fast:{label:"Rapide et énergique",desc:""}, surprise:{label:"Surprenez-moi",desc:""} } },
+      adventure: { title:"Dernière question — êtes-vous aventureux ?", sub:"Ça détermine à quel point on sort des sentiers battus.", options:{
+        hits:{label:"Les tubes",desc:"familier"}, mix:{label:"Un peu de tout",desc:"équilibré"}, deep:{label:"Pépites cachées",desc:"découverte"} } },
+    },
+  },
+  pt: {
+    welcomeTitle1: "Deslize rumo ao",
+    welcomeTitle2: "seu próximo hino",
+    welcomeDesc: "Faça um teste de gosto com 5 perguntas e deslize para a direita nas músicas que você ama, e para a esquerda nas que não curte. Vamos montando sua playlist enquanto isso.",
+    takeTest: "Fazer o teste →",
+    likedSongsBtn: n => `♥ Suas músicas curtidas (${n})`,
+    questionStep: (i,n) => `Pergunta ${i} de ${n}`,
+    back: "Voltar",
+    next: "Avançar",
+    findSongs: "Buscar minhas músicas 🎶",
+    loadingInitial: "Preparando músicas para o seu gosto…",
+    loadingMsgs: ["Lendo o seu estilo…","Vasculhando o acervo…","Combinando ritmos com seu gosto…","Quase lá…"],
+    loadError: "Não foi possível conectar ao serviço de música. Verifique sua conexão e tente novamente.",
+    loadEmpty: "Nenhuma prévia encontrada — verifique sua conexão ou tente outras respostas.",
+    endlessMix: "Mix infinito ∞",
+    likedCount: n => `♥ ${n} curtida${n>1?'s':''} ›`,
+    viewPlaylist: "Ver sua playlist",
+    passTitle: "Pular",
+    restartTitle: "Reiniciar música",
+    playPauseTitle: "Tocar / pausar",
+    likeTitle: "Curtir",
+    hint: "Arraste para deslizar · ▶ tocar/pausar · ↻ reiniciar a prévia",
+    likedToast: "♥ Curtida — buscando músicas parecidas",
+    resultsTitle: "Suas músicas curtidas 🔥",
+    songsSaved: n => n===1 ? "1 música salva. Toque para ouvir." : `${n} músicas salvas. Toque em qualquer uma para ouvir.`,
+    resultsEmpty: "Nenhuma curtida ainda 🎧<br>Deslize para a direita nas músicas que você gosta e elas aparecerão aqui.",
+    startOver: "Recomeçar",
+    keepSwiping: "Continuar deslizando →",
+    clearLiked: "Limpar músicas curtidas",
+    clearConfirm: n => `Remover todas as ${n} músicas curtidas?`,
+    quiz: {
+      mood: { title:"Qual é a sua vibe agora?", sub:"Escolha quantas vibes quiser.", options:{
+        hype:{label:"Agitado",desc:"alta energia"}, chill:{label:"Relaxado",desc:"tranquilo"},
+        feels:{label:"Sentimental",desc:"emotivo"}, feelgood:{label:"Bem-estar",desc:"feliz"} } },
+      genre: { title:"Quais gêneros combinam com você?", sub:"Escolha quantos quiser.", options:{
+        pop:{label:"Pop",desc:""}, hiphop:{label:"Hip-Hop",desc:""}, rockIndie:{label:"Rock / Indie",desc:""},
+        electronic:{label:"Eletrônica",desc:""}, rnbSoul:{label:"R&B / Soul",desc:""}, countryFolk:{label:"Country / Folk",desc:""} } },
+      era: { title:"Escolha suas épocas", sub:"De onde vem o seu gosto? Escolha quantas quiser.", options:{
+        now:{label:"Agora",desc:"2020s"}, y2010s:{label:"2010s",desc:"nostalgia leve"},
+        y2000s:{label:"2000s",desc:"nostalgia"}, classic:{label:"Clássico",desc:"'70s–'90s"} } },
+      tempo: { title:"Como você gosta do ritmo?", sub:"", options:{
+        slow:{label:"Lento e melancólico",desc:""}, mid:{label:"Ritmo médio",desc:""},
+        fast:{label:"Rápido e agitado",desc:""}, surprise:{label:"Me surpreenda",desc:""} } },
+      adventure: { title:"Última — quão aventureiro você é?", sub:"Isso decide o quanto vamos fugir do óbvio.", options:{
+        hits:{label:"Os sucessos",desc:"familiar"}, mix:{label:"Um pouco de tudo",desc:"equilibrado"}, deep:{label:"Achados raros",desc:"descoberta"} } },
+    },
+  },
+  ko: {
+    welcomeTitle1: "스와이프로 찾는",
+    welcomeTitle2: "당신의 다음 애창곡",
+    welcomeDesc: "5개의 취향 테스트를 풀고, 마음에 드는 곡은 오른쪽으로, 아닌 곡은 왼쪽으로 스와이프하세요. 스와이프할 때마다 플레이리스트가 만들어져요.",
+    takeTest: "취향 테스트 시작 →",
+    likedSongsBtn: n => `♥ 좋아요한 곡 (${n})`,
+    questionStep: (i,n) => `질문 ${i} / ${n}`,
+    back: "이전",
+    next: "다음",
+    findSongs: "내 노래 찾기 🎶",
+    loadingInitial: "취향에 맞는 곡을 찾는 중…",
+    loadingMsgs: ["취향을 분석하는 중…","음악을 뒤지는 중…","비트를 매칭하는 중…","거의 다 됐어요…"],
+    loadError: "음악 서비스에 연결할 수 없어요. 연결 상태를 확인하고 다시 시도해주세요.",
+    loadEmpty: "미리듣기를 찾지 못했어요 — 연결 상태를 확인하거나 다른 답변을 선택해보세요.",
+    endlessMix: "무한 믹스 ∞",
+    likedCount: n => `♥ ${n}곡 좋아요 ›`,
+    viewPlaylist: "내 플레이리스트 보기",
+    passTitle: "넘기기",
+    restartTitle: "다시 재생",
+    playPauseTitle: "재생 / 일시정지",
+    likeTitle: "좋아요",
+    hint: "드래그해서 스와이프 · ▶ 재생/일시정지 · ↻ 미리듣기 다시 재생",
+    likedToast: "♥ 좋아요 — 비슷한 곡을 찾는 중",
+    resultsTitle: "좋아요한 곡 🔥",
+    songsSaved: n => `${n}곡 저장됨. 눌러서 미리듣기.`,
+    resultsEmpty: "아직 좋아요한 곡이 없어요 🎧<br>마음에 드는 곡을 오른쪽으로 스와이프하면 여기에 표시돼요.",
+    startOver: "다시 시작",
+    keepSwiping: "계속 스와이프하기 →",
+    clearLiked: "좋아요 목록 지우기",
+    clearConfirm: n => `좋아요한 ${n}곡을 모두 삭제할까요?`,
+    quiz: {
+      mood: { title:"지금 어떤 분위기가 끌리나요?", sub:"맞는 분위기를 하나 이상 골라보세요.", options:{
+        hype:{label:"신나는",desc:"고에너지"}, chill:{label:"차분한",desc:"여유로운"},
+        feels:{label:"감성적인",desc:"감정적"}, feelgood:{label:"기분 좋은",desc:"행복한"} } },
+      genre: { title:"어떤 장르에 끌리나요?", sub:"원하는 만큼 선택하세요.", options:{
+        pop:{label:"팝",desc:""}, hiphop:{label:"힙합",desc:""}, rockIndie:{label:"록 / 인디",desc:""},
+        electronic:{label:"일렉트로닉",desc:""}, rnbSoul:{label:"R&B / 소울",desc:""}, countryFolk:{label:"컨트리 / 포크",desc:""} } },
+      era: { title:"선호하는 시대를 골라보세요", sub:"당신의 취향은 어디에? 원하는 만큼 선택하세요.", options:{
+        now:{label:"지금",desc:"2020년대"}, y2010s:{label:"2010년대",desc:"추억"},
+        y2000s:{label:"2000년대",desc:"향수"}, classic:{label:"클래식",desc:"70~90년대"} } },
+      tempo: { title:"어떤 템포를 좋아하나요?", sub:"", options:{
+        slow:{label:"느리고 잔잔한",desc:""}, mid:{label:"적당한 그루브",desc:""},
+        fast:{label:"빠르고 강렬한",desc:""}, surprise:{label:"알아서 골라줘",desc:""} } },
+      adventure: { title:"마지막 — 얼마나 새로운 걸 시도해볼래요?", sub:"얼마나 낯선 음악까지 들려줄지 정해요.", options:{
+        hits:{label:"인기곡 위주",desc:"익숙한"}, mix:{label:"적당히 섞어서",desc:"균형있게"}, deep:{label:"숨은 명곡",desc:"발굴"} } },
+    },
+  },
+  ja: {
+    welcomeTitle1: "スワイプで見つける",
+    welcomeTitle2: "次のお気に入り",
+    welcomeDesc: "5つの質問に答えて好みを診断。気に入った曲は右に、そうでない曲は左にスワイプしてください。スワイプするたびにプレイリストができあがります。",
+    takeTest: "診断を始める →",
+    likedSongsBtn: n => `♥ いいねした曲 (${n})`,
+    questionStep: (i,n) => `質問 ${i} / ${n}`,
+    back: "戻る",
+    next: "次へ",
+    findSongs: "曲を探す 🎶",
+    loadingInitial: "好みに合う曲を選んでいます…",
+    loadingMsgs: ["好みを分析中…","曲を探しています…","ビートを合わせています…","もうすぐです…"],
+    loadError: "音楽サービスに接続できませんでした。接続を確認してもう一度お試しください。",
+    loadEmpty: "プレビューが見つかりませんでした。接続を確認するか、別の回答を試してください。",
+    endlessMix: "エンドレスミックス ∞",
+    likedCount: n => `♥ ${n}曲いいね ›`,
+    viewPlaylist: "プレイリストを見る",
+    passTitle: "スキップ",
+    restartTitle: "曲を最初から再生",
+    playPauseTitle: "再生 / 一時停止",
+    likeTitle: "いいね",
+    hint: "ドラッグでスワイプ · ▶ 再生/一時停止 · ↻ プレビューを最初から",
+    likedToast: "♥ いいね — 似た曲を探しています",
+    resultsTitle: "いいねした曲 🔥",
+    songsSaved: n => `${n}曲保存済み。タップで試聴。`,
+    resultsEmpty: "まだいいねした曲がありません 🎧<br>気に入った曲を右にスワイプすると、ここに表示されます。",
+    startOver: "最初からやり直す",
+    keepSwiping: "スワイプを続ける →",
+    clearLiked: "いいねを削除",
+    clearConfirm: n => `いいねした${n}曲をすべて削除しますか？`,
+    quiz: {
+      mood: { title:"今の気分は？", sub:"当てはまる気分を1つ以上選んでください。", options:{
+        hype:{label:"ハイテンション",desc:"高エネルギー"}, chill:{label:"まったり",desc:"リラックス"},
+        feels:{label:"感傷的",desc:"エモーショナル"}, feelgood:{label:"ハッピー",desc:"楽しい気分"} } },
+      genre: { title:"好きなジャンルは？", sub:"好きなだけ選んでください。", options:{
+        pop:{label:"ポップ",desc:""}, hiphop:{label:"ヒップホップ",desc:""}, rockIndie:{label:"ロック / インディー",desc:""},
+        electronic:{label:"エレクトロニック",desc:""}, rnbSoul:{label:"R&B / ソウル",desc:""}, countryFolk:{label:"カントリー / フォーク",desc:""} } },
+      era: { title:"好きな時代を選んでください", sub:"あなたの好みはどこから？好きなだけ選べます。", options:{
+        now:{label:"今",desc:"2020年代"}, y2010s:{label:"2010年代",desc:"懐かしい"},
+        y2000s:{label:"2000年代",desc:"ノスタルジー"}, classic:{label:"クラシック",desc:"70〜90年代"} } },
+      tempo: { title:"テンポの好みは？", sub:"", options:{
+        slow:{label:"スローで切ない",desc:""}, mid:{label:"ミドルテンポ",desc:""},
+        fast:{label:"速くて激しい",desc:""}, surprise:{label:"おまかせ",desc:""} } },
+      adventure: { title:"最後に — どれくらい新しい曲に挑戦したい？", sub:"どこまで冒険するかを決めます。", options:{
+        hits:{label:"定番ヒット",desc:"馴染みのある"}, mix:{label:"バランスよく",desc:"ほどよく"}, deep:{label:"隠れた名曲",desc:"発掘"} } },
+    },
+  },
+  de: {
+    welcomeTitle1: "Swipe dich zu",
+    welcomeTitle2: "deiner nächsten Hymne",
+    welcomeDesc: "Mach einen 5-Fragen-Geschmackstest und wisch dann bei Songs, die dir gefallen, nach rechts und bei den anderen nach links. Wir bauen dir dabei eine Playlist auf.",
+    takeTest: "Test starten →",
+    likedSongsBtn: n => `♥ Deine Lieblingssongs (${n})`,
+    questionStep: (i,n) => `Frage ${i} von ${n}`,
+    back: "Zurück",
+    next: "Weiter",
+    findSongs: "Songs finden 🎶",
+    loadingInitial: "Songs nach deinem Geschmack werden zusammengestellt…",
+    loadingMsgs: ["Analysiere deinen Stil…","Durchstöbere die Kisten…","Passe Beats an deinen Geschmack an…","Gleich fertig…"],
+    loadError: "Verbindung zum Musikdienst fehlgeschlagen. Überprüfe deine Verbindung und versuche es erneut.",
+    loadEmpty: "Keine Vorschauen gefunden — überprüfe deine Verbindung oder wähle andere Antworten.",
+    endlessMix: "Endloser Mix ∞",
+    likedCount: n => `♥ ${n} gemocht ›`,
+    viewPlaylist: "Playlist ansehen",
+    passTitle: "Überspringen",
+    restartTitle: "Song neu starten",
+    playPauseTitle: "Wiedergabe / Pause",
+    likeTitle: "Gefällt mir",
+    hint: "Ziehen zum Wischen · ▶ Wiedergabe/Pause · ↻ Vorschau neu starten",
+    likedToast: "♥ Gefällt dir — suche ähnliche Songs",
+    resultsTitle: "Deine Lieblingssongs 🔥",
+    songsSaved: n => n===1 ? "1 Song gespeichert. Zum Anhören antippen." : `${n} Songs gespeichert. Zum Anhören antippen.`,
+    resultsEmpty: "Noch keine Favoriten 🎧<br>Wisch bei Songs, die dir gefallen, nach rechts — sie erscheinen dann hier.",
+    startOver: "Neu starten",
+    keepSwiping: "Weiter wischen →",
+    clearLiked: "Lieblingssongs löschen",
+    clearConfirm: n => `Alle ${n} Lieblingssongs entfernen?`,
+    quiz: {
+      mood: { title:"Worauf hast du gerade Lust?", sub:"Wähle alle passenden Stimmungen — eine oder mehrere.", options:{
+        hype:{label:"Energiegeladen",desc:"hohe Energie"}, chill:{label:"Entspannt",desc:"ruhig"},
+        feels:{label:"Gefühlvoll",desc:"emotional"}, feelgood:{label:"Gute Laune",desc:"fröhlich"} } },
+      genre: { title:"Welche Genres ziehen dich an?", sub:"Wähle so viele du willst.", options:{
+        pop:{label:"Pop",desc:""}, hiphop:{label:"Hip-Hop",desc:""}, rockIndie:{label:"Rock / Indie",desc:""},
+        electronic:{label:"Elektro",desc:""}, rnbSoul:{label:"R&B / Soul",desc:""}, countryFolk:{label:"Country / Folk",desc:""} } },
+      era: { title:"Wähle deine Epochen", sub:"Wo liegt dein Geschmack? Wähle beliebig viele.", options:{
+        now:{label:"Jetzt",desc:"2020er"}, y2010s:{label:"2010er",desc:"Rückblick"},
+        y2000s:{label:"2000er",desc:"Nostalgie"}, classic:{label:"Klassiker",desc:"'70er–'90er"} } },
+      tempo: { title:"Wie magst du das Tempo?", sub:"", options:{
+        slow:{label:"Langsam und melancholisch",desc:""}, mid:{label:"Mittleres Tempo",desc:""},
+        fast:{label:"Schnell und laut",desc:""}, surprise:{label:"Überrasch mich",desc:""} } },
+      adventure: { title:"Zuletzt — wie abenteuerlustig bist du?", sub:"Das entscheidet, wie weit wir vom Bekannten abweichen.", options:{
+        hits:{label:"Die Hits",desc:"vertraut"}, mix:{label:"Ein bisschen von allem",desc:"ausgewogen"}, deep:{label:"Verborgene Schätze",desc:"entdecken"} } },
+    },
+  },
+  it: {
+    welcomeTitle1: "Scorri verso",
+    welcomeTitle2: "il tuo prossimo inno",
+    welcomeDesc: "Fai un test dei gusti in 5 domande, poi scorri a destra le canzoni che ami e a sinistra quelle che non ti piacciono. Costruiremo la tua playlist strada facendo.",
+    takeTest: "Inizia il test →",
+    likedSongsBtn: n => `♥ Le tue canzoni preferite (${n})`,
+    questionStep: (i,n) => `Domanda ${i} di ${n}`,
+    back: "Indietro",
+    next: "Avanti",
+    findSongs: "Trova le mie canzoni 🎶",
+    loadingInitial: "Sto preparando canzoni in base ai tuoi gusti…",
+    loadingMsgs: ["Analizzo il tuo stile…","Cerco tra i dischi…","Abbino i ritmi ai tuoi gusti…","Quasi pronto…"],
+    loadError: "Impossibile contattare il servizio musicale. Controlla la connessione e riprova.",
+    loadEmpty: "Nessuna anteprima trovata — controlla la connessione o prova altre risposte.",
+    endlessMix: "Mix infinito ∞",
+    likedCount: n => `♥ ${n} preferite ›`,
+    viewPlaylist: "Vedi la tua playlist",
+    passTitle: "Salta",
+    restartTitle: "Riavvia la canzone",
+    playPauseTitle: "Riproduci / pausa",
+    likeTitle: "Mi piace",
+    hint: "Trascina per scorrere · ▶ riproduci/pausa · ↻ riavvia l'anteprima",
+    likedToast: "♥ Ti piace — cerco canzoni simili",
+    resultsTitle: "Le tue canzoni preferite 🔥",
+    songsSaved: n => n===1 ? "1 canzone salvata. Tocca per ascoltare." : `${n} canzoni salvate. Tocca una per ascoltare.`,
+    resultsEmpty: "Ancora nessuna preferita 🎧<br>Scorri a destra le canzoni che ami e appariranno qui.",
+    startOver: "Ricomincia",
+    keepSwiping: "Continua a scorrere →",
+    clearLiked: "Cancella preferite",
+    clearConfirm: n => `Rimuovere tutte le ${n} canzoni preferite?`,
+    quiz: {
+      mood: { title:"Che atmosfera cerchi ora?", sub:"Scegli tutte le atmosfere che ti rispecchiano — una o più.", options:{
+        hype:{label:"Energico",desc:"alta energia"}, chill:{label:"Rilassato",desc:"tranquillo"},
+        feels:{label:"Emozionale",desc:"emotivo"}, feelgood:{label:"Buonumore",desc:"felice"} } },
+      genre: { title:"Quali generi ti attraggono?", sub:"Scegline quanti vuoi.", options:{
+        pop:{label:"Pop",desc:""}, hiphop:{label:"Hip-Hop",desc:""}, rockIndie:{label:"Rock / Indie",desc:""},
+        electronic:{label:"Elettronica",desc:""}, rnbSoul:{label:"R&B / Soul",desc:""}, countryFolk:{label:"Country / Folk",desc:""} } },
+      era: { title:"Scegli le tue epoche", sub:"Da dove viene il tuo stile? Scegline quante vuoi.", options:{
+        now:{label:"Adesso",desc:"2020"}, y2010s:{label:"2010",desc:"ricordi"},
+        y2000s:{label:"2000",desc:"nostalgia"}, classic:{label:"Classici",desc:"'70–'90"} } },
+      tempo: { title:"Come ti piace il ritmo?", sub:"", options:{
+        slow:{label:"Lento e malinconico",desc:""}, mid:{label:"Ritmo medio",desc:""},
+        fast:{label:"Veloce ed energico",desc:""}, surprise:{label:"Sorprendimi",desc:""} } },
+      adventure: { title:"Ultima — quanto sei avventuroso?", sub:"Questo decide quanto ci allontaniamo dal conosciuto.", options:{
+        hits:{label:"I successi",desc:"familiare"}, mix:{label:"Un po' di tutto",desc:"equilibrato"}, deep:{label:"Perle nascoste",desc:"scoperta"} } },
+    },
+  },
+  hi: {
+    welcomeTitle1: "स्वाइप करें अपने",
+    welcomeTitle2: "अगले पसंदीदा गाने की ओर",
+    welcomeDesc: "5 सवालों का टेस्ट लें, फिर पसंद आने वाले गानों को दाईं ओर और न पसंद आने वालों को बाईं ओर स्वाइप करें। हर स्वाइप के साथ आपकी प्लेलिस्ट बनती जाएगी।",
+    takeTest: "टेस्ट शुरू करें →",
+    likedSongsBtn: n => `♥ आपके पसंदीदा गाने (${n})`,
+    questionStep: (i,n) => `सवाल ${i} / ${n}`,
+    back: "पीछे",
+    next: "आगे",
+    findSongs: "मेरे गाने खोजें 🎶",
+    loadingInitial: "आपकी पसंद के गाने तैयार किए जा रहे हैं…",
+    loadingMsgs: ["आपकी पसंद समझ रहे हैं…","गानों में खोज रहे हैं…","बीट्स मिला रहे हैं…","बस थोड़ी देर…"],
+    loadError: "म्यूज़िक सर्विस से कनेक्ट नहीं हो सका। कनेक्शन जांचें और फिर कोशिश करें।",
+    loadEmpty: "कोई प्रीव्यू नहीं मिला — कनेक्शन जांचें या अलग जवाब आज़माएं।",
+    endlessMix: "एंडलेस मिक्स ∞",
+    likedCount: n => `♥ ${n} पसंद ›`,
+    viewPlaylist: "अपनी प्लेलिस्ट देखें",
+    passTitle: "छोड़ें",
+    restartTitle: "गाना फिर से चलाएं",
+    playPauseTitle: "चलाएं / रोकें",
+    likeTitle: "पसंद",
+    hint: "स्वाइप करने के लिए खींचें · ▶ चलाएं/रोकें · ↻ प्रीव्यू फिर से चलाएं",
+    likedToast: "♥ पसंद किया — मिलते-जुलते गाने खोज रहे हैं",
+    resultsTitle: "आपके पसंदीदा गाने 🔥",
+    songsSaved: n => n===1 ? "1 गाना सेव हुआ। सुनने के लिए टैप करें।" : `${n} गाने सेव हुए। किसी पर भी टैप करके सुनें।`,
+    resultsEmpty: "अभी तक कोई पसंदीदा गाना नहीं 🎧<br>पसंद आने वाले गानों को दाईं ओर स्वाइप करें, वे यहां दिखेंगे।",
+    startOver: "फिर से शुरू करें",
+    keepSwiping: "स्वाइप करते रहें →",
+    clearLiked: "पसंदीदा गाने हटाएं",
+    clearConfirm: n => `सभी ${n} पसंदीदा गाने हटाएं?`,
+    quiz: {
+      mood: { title:"अभी आपका मूड कैसा है?", sub:"जो भी मूड सही लगे, एक या ज़्यादा चुनें।", options:{
+        hype:{label:"जोशीला",desc:"हाई एनर्जी"}, chill:{label:"रिलैक्स्ड",desc:"शांत"},
+        feels:{label:"इमोशनल",desc:"भावुक"}, feelgood:{label:"फील-गुड",desc:"खुशनुमा"} } },
+      genre: { title:"कौन से जॉनर पसंद हैं?", sub:"जितने चाहें उतने चुनें।", options:{
+        pop:{label:"पॉप",desc:""}, hiphop:{label:"हिप-हॉप",desc:""}, rockIndie:{label:"रॉक / इंडी",desc:""},
+        electronic:{label:"इलेक्ट्रॉनिक",desc:""}, rnbSoul:{label:"R&B / सोल",desc:""}, countryFolk:{label:"कंट्री / फोक",desc:""} } },
+      era: { title:"अपना दौर चुनें", sub:"आपका पसंदीदा दौर कौन सा है? जितना चाहें चुनें।", options:{
+        now:{label:"अभी",desc:"2020s"}, y2010s:{label:"2010s",desc:"यादें"},
+        y2000s:{label:"2000s",desc:"नॉस्टैल्जिया"}, classic:{label:"क्लासिक",desc:"'70–'90 का दौर"} } },
+      tempo: { title:"आपको कैसा टेम्पो पसंद है?", sub:"", options:{
+        slow:{label:"धीमा और भावुक",desc:""}, mid:{label:"मीडियम ग्रूव",desc:""},
+        fast:{label:"तेज़ और दमदार",desc:""}, surprise:{label:"आप ही चुनिए",desc:""} } },
+      adventure: { title:"आखिरी सवाल — आप कितने एडवेंचरस हैं?", sub:"इससे तय होगा कि हम कितना नया एक्सप्लोर करें।", options:{
+        hits:{label:"पॉपुलर गाने",desc:"जाना-पहचाना"}, mix:{label:"थोड़ा सब कुछ",desc:"बैलेंस्ड"}, deep:{label:"छुपे हुए रत्न",desc:"नई खोज"} } },
+    },
+  },
+  zh: {
+    welcomeTitle1: "划一划，找到",
+    welcomeTitle2: "你的下一首心头爱",
+    welcomeDesc: "先做一个5题的音乐测验，然后把喜欢的歌曲划到右边，不喜欢的划到左边。我们会一边划一边为你生成歌单。",
+    takeTest: "开始测验 →",
+    likedSongsBtn: n => `♥ 你喜欢的歌曲 (${n})`,
+    questionStep: (i,n) => `第 ${i} / ${n} 题`,
+    back: "上一步",
+    next: "下一步",
+    findSongs: "寻找我的歌曲 🎶",
+    loadingInitial: "正在为你挑选歌曲…",
+    loadingMsgs: ["正在分析你的喜好…","正在翻找曲库…","正在匹配节奏…","马上就好…"],
+    loadError: "无法连接音乐服务，请检查网络后重试。",
+    loadEmpty: "没有找到试听片段 — 请检查网络或换个答案试试。",
+    endlessMix: "无限混合 ∞",
+    likedCount: n => `♥ ${n} 首喜欢 ›`,
+    viewPlaylist: "查看你的歌单",
+    passTitle: "跳过",
+    restartTitle: "重新播放",
+    playPauseTitle: "播放 / 暂停",
+    likeTitle: "喜欢",
+    hint: "拖动滑动 · ▶ 播放/暂停 · ↻ 重新播放试听",
+    likedToast: "♥ 已喜欢 — 正在寻找相似歌曲",
+    resultsTitle: "你喜欢的歌曲 🔥",
+    songsSaved: n => `已保存 ${n} 首歌曲，点击试听。`,
+    resultsEmpty: "还没有喜欢的歌曲 🎧<br>向右滑动你喜欢的歌曲，它们会出现在这里。",
+    startOver: "重新开始",
+    keepSwiping: "继续滑动 →",
+    clearLiked: "清除喜欢的歌曲",
+    clearConfirm: n => `确定要删除全部 ${n} 首喜欢的歌曲吗？`,
+    quiz: {
+      mood: { title:"你现在想听什么感觉的歌？", sub:"选一个或多个符合的氛围。", options:{
+        hype:{label:"热血",desc:"高能量"}, chill:{label:"放松",desc:"悠闲"},
+        feels:{label:"感性",desc:"情绪化"}, feelgood:{label:"愉快",desc:"开心"} } },
+      genre: { title:"你喜欢哪些曲风？", sub:"喜欢多少选多少。", options:{
+        pop:{label:"流行",desc:""}, hiphop:{label:"嘻哈",desc:""}, rockIndie:{label:"摇滚 / 独立",desc:""},
+        electronic:{label:"电子",desc:""}, rnbSoul:{label:"R&B / 灵魂乐",desc:""}, countryFolk:{label:"乡村 / 民谣",desc:""} } },
+      era: { title:"选择你喜欢的年代", sub:"你的音乐品味来自哪个年代？可多选。", options:{
+        now:{label:"现在",desc:"2020年代"}, y2010s:{label:"2010年代",desc:"回忆"},
+        y2000s:{label:"2000年代",desc:"怀旧"}, classic:{label:"经典",desc:"70-90年代"} } },
+      tempo: { title:"你喜欢什么节奏？", sub:"", options:{
+        slow:{label:"缓慢忧郁",desc:""}, mid:{label:"中等律动",desc:""},
+        fast:{label:"快节奏",desc:""}, surprise:{label:"随机推荐",desc:""} } },
+      adventure: { title:"最后一题 — 你有多爱冒险？", sub:"这决定我们会给你推荐多少小众音乐。", options:{
+        hits:{label:"热门金曲",desc:"熟悉"}, mix:{label:"均衡搭配",desc:"平衡"}, deep:{label:"小众佳作",desc:"发现"} } },
+    },
+  },
+};
+
+// Localized genre search terms — only where a native-language query meaningfully
+// improves relevance (English terms already work fine against most storefronts
+// for the other quiz questions, so only the genre question needs this).
+const GENRE_TERMS_BY_LANG = {
+  es: { pop:["pop latino","pop en español"], hiphop:["trap latino","rap en español"], rockIndie:["rock en español","indie latino"],
+        electronic:["reggaeton","electrónica latina"], rnbSoul:["r&b en español","soul latino"], countryFolk:["musica ranchera","folk latino"] },
+  fr: { pop:["pop français","chanson pop"], hiphop:["rap français","rap fr"], rockIndie:["rock français","indie français"],
+        electronic:["french house","électro française"], rnbSoul:["r&b français","soul français"], countryFolk:["folk français","chanson française"] },
+  pt: { pop:["pop brasileiro","pop nacional"], hiphop:["rap nacional","trap brasileiro"], rockIndie:["rock nacional","indie brasileiro"],
+        electronic:["funk brasileiro","eletrônica brasileira"], rnbSoul:["r&b brasileiro","soul brasileiro"], countryFolk:["sertanejo","música sertaneja"] },
+  ko: { pop:["k-pop hits","케이팝"], hiphop:["한국힙합","k-hip hop"], rockIndie:["한국 인디","k-indie"],
+        electronic:["k-pop dance","한국 edm"], rnbSoul:["한국 r&b","k-r&b"], countryFolk:["한국 발라드","korean ballad"] },
+  ja: { pop:["j-pop hits","jpop"], hiphop:["日本語ラップ","japanese hip hop"], rockIndie:["j-rock","日本のインディー"],
+        electronic:["japanese electronic","渋谷系"], rnbSoul:["日本語r&b","japanese r&b"], countryFolk:["japanese folk","フォークソング"] },
+  de: { pop:["deutscher pop","deutschpop"], hiphop:["deutschrap","deutscher rap"], rockIndie:["deutscher rock","deutschrock"],
+        electronic:["german techno","deutsche elektro"], rnbSoul:["deutscher r&b","deutscher soul"], countryFolk:["volksmusik","deutsche folklore"] },
+  it: { pop:["pop italiano","musica italiana"], hiphop:["rap italiano","trap italiana"], rockIndie:["rock italiano","indie italiano"],
+        electronic:["dance italiana","elettronica italiana"], rnbSoul:["r&b italiano","soul italiano"], countryFolk:["musica popolare italiana","folk italiano"] },
+  hi: { pop:["bollywood hits","indian pop"], hiphop:["hindi rap","desi hip hop"], rockIndie:["indian indie","hindi rock"],
+        electronic:["bollywood dance","indian edm"], rnbSoul:["indian r&b","hindi soul"], countryFolk:["indian folk","punjabi folk"] },
+  zh: { pop:["华语流行","国语流行"], hiphop:["中文说唱","国语嘻哈"], rockIndie:["华语摇滚","独立音乐"],
+        electronic:["华语电子","中文舞曲"], rnbSoul:["华语r&b","中文灵魂乐"], countryFolk:["民谣","中国民谣"] },
+};
+
 // ---------- State ----------
+// Selected UI/search language, persisted across visits.
+let lang = 'en';
+try {
+  const savedLang = localStorage.getItem('swipebeat_lang');
+  if(savedLang && LANGUAGES.some(l => l.code === savedLang)) lang = savedLang;
+} catch(e){}
+
 let qIndex = 0;
 // Single-choice questions store an index (or null); multi-select store an array of indices.
 let answers = QUIZ.map(q => q.multi ? [] : null);
@@ -375,7 +993,7 @@ const audio = document.getElementById('audio');
 // Endless-deck state
 let termPool = [];          // rotating search terms derived from the quiz
 let termPtr = 0;
-const seenIds = new Set();  // every trackId we've ever queued (no repeats)
+const seenIds = new Set();  // every trackId we've ever queued (no repeats) — persisted, see below
 let artistPool = [];        // artists we've encountered — mined for more discovery
 let fetching = false;       // guard so only one refill runs at a time
 let pendingLoad = false;    // a card is waiting on an empty deck to refill
@@ -383,6 +1001,18 @@ let pendingLoad = false;    // a card is waiting on an empty deck to refill
 // Live taste model — updated on every swipe so upcoming cards adapt.
 // Positive scores = liked artists/genres, negative = disliked.
 let taste = { artists:{}, genres:{} };
+
+// Apple's API exposes no BPM/energy field, so "pace" (fast vs. slow) is tracked
+// via the tempo question's own search terms (e.g. "fast upbeat", "high energy",
+// "slow ballad") and blended into similar-song searches — see boostFromLike().
+let paceTerms = [];
+
+// Genre lock: right after the quiz, the deck stays tightly on the genres you
+// picked. It gradually opens up as you like more songs — see genreLockStrength().
+let selectedGenreKeywords = [];   // Apple genre-name keywords for the picked genres
+let selectedGenreIds = [];        // the picked genres' stable ids (e.g. 'hiphop') — for native-script lookups
+let genreSearchTerms = [];        // the actual search terms behind those genres, flattened
+let genreTermGroups = [];         // same terms, kept as one group per selected genre (for round-robin)
 
 let sessionActive = false;  // is there a swipe deck to return to?
 
@@ -405,15 +1035,117 @@ function saveLiked(){
 function refreshWelcomeLiked(){
   const btn = document.getElementById('welcome-liked');
   if(!btn) return;
-  document.getElementById('welcome-liked-count').textContent = liked.length;
+  btn.textContent = T('likedSongsBtn', liked.length);
   btn.style.display = liked.length ? 'block' : 'none';
 }
 // Open the library from the welcome screen (no active deck to resume).
 function openLibrary(){ sessionActive = false; finish(); }
 function clearLibrary(){
   if(!liked.length) return;
-  if(!confirm('Remove all '+liked.length+' liked songs?')) return;
+  if(!confirm(T('clearConfirm', liked.length))) return;
   liked = []; saveLiked(); refreshWelcomeLiked(); finish();
+}
+
+// ---------- Seen-songs history (persisted so leaving and coming back never
+// repeats a song you were already shown, liked or not) ----------
+const SEEN_KEY = 'swipebeat_seen';
+const SEEN_LIMIT = 4000;   // cap so localStorage stays small; oldest ids drop first
+let seenSaveTimer = null;
+
+function loadSeen(){
+  try {
+    const arr = JSON.parse(localStorage.getItem(SEEN_KEY)) || [];
+    arr.forEach(id => seenIds.add(id));
+  } catch(e){}
+}
+function saveSeen(){
+  // Debounced — swiping/fetching can mark many ids per second; no need to write that often.
+  clearTimeout(seenSaveTimer);
+  seenSaveTimer = setTimeout(()=>{
+    try {
+      let arr = [...seenIds];
+      if(arr.length > SEEN_LIMIT) arr = arr.slice(arr.length - SEEN_LIMIT); // keep most recent
+      localStorage.setItem(SEEN_KEY, JSON.stringify(arr));
+    } catch(e){}
+  }, 800);
+}
+// Record a trackId as seen and persist it. Use this instead of seenIds.add()
+// everywhere so "seen" always survives closing the site and coming back.
+function markSeen(id){
+  if(id==null || seenIds.has(id)) return;
+  seenIds.add(id);
+  if(seenIds.size > SEEN_LIMIT){
+    const oldest = seenIds.values().next().value;   // Sets iterate in insertion order
+    seenIds.delete(oldest);
+  }
+  saveSeen();
+}
+
+// ---------- Translation helpers ----------
+// T(key, ...args): looks up `key` in the current language, falling back to
+// English for anything not yet translated. Call the value if it's a function
+// (parametrized strings) so callers never need to know which keys are dynamic.
+function T(key, ...args){
+  const entry = (UI[lang] && UI[lang][key] !== undefined) ? UI[lang][key] : UI.en[key];
+  return typeof entry === 'function' ? entry(...args) : entry;
+}
+// Translated title/subtitle for quiz question `qi`, falling back to the
+// English text baked into QUIZ itself.
+function qText(qi){
+  const q = QUIZ[qi];
+  const tr = UI[lang] && UI[lang].quiz && UI[lang].quiz[q.id];
+  return { title: tr ? tr.title : q.title, sub: tr ? (tr.sub || '') : (q.sub || '') };
+}
+// Translated emoji/label/desc for option `oi` of question `qi`.
+function optText(qi, oi){
+  const q = QUIZ[qi], opt = q.options[oi];
+  const tr = UI[lang] && UI[lang].quiz && UI[lang].quiz[q.id] && UI[lang].quiz[q.id].options[opt.id];
+  return { emoji: opt.emoji, label: tr ? tr.label : opt.label, desc: tr ? (tr.desc || '') : (opt.desc || '') };
+}
+// Search terms for option `oi` of question `qi` — localized for the genre
+// question where that meaningfully helps; everything else stays in English,
+// which searches fine against any storefront.
+function optTerms(qi, oi){
+  const q = QUIZ[qi], opt = q.options[oi];
+  const override = GENRE_TERMS_BY_LANG[lang] && GENRE_TERMS_BY_LANG[lang][opt.id];
+  return (q.id === 'genre' && override) ? override : opt.terms;
+}
+
+function currentLanguage(){ return LANGUAGES.find(l => l.code === lang) || LANGUAGES[0]; }
+
+// Switch language: persist it, refresh whatever's on screen, and re-render the
+// quiz question in place if one's showing (answers/indices are untouched —
+// only display text and search terms change).
+function setLanguage(code){
+  if(!LANGUAGES.some(l => l.code === code)) return;
+  lang = code;
+  try { localStorage.setItem('swipebeat_lang', code); } catch(e){}
+  applyStaticTranslations();
+  refreshWelcomeLiked();
+  if(document.getElementById('screen-quiz').classList.contains('active')) renderQuiz();
+  if(document.getElementById('screen-swipe').classList.contains('active')) updateDeckHead();
+  if(document.getElementById('screen-results').classList.contains('active')) finish();
+}
+
+// Re-render every piece of static (non-dynamic) UI text in the current language.
+// Called on startup and whenever the language changes.
+function applyStaticTranslations(){
+  document.getElementById('welcome-title1').textContent = T('welcomeTitle1');
+  document.getElementById('welcome-title2').textContent = T('welcomeTitle2');
+  document.getElementById('welcome-desc').textContent = T('welcomeDesc');
+  document.getElementById('welcome-cta').textContent = T('takeTest');
+  document.getElementById('q-back').textContent = T('back');
+  document.getElementById('deck-count').textContent = T('endlessMix');
+  document.getElementById('deck-likes').title = T('viewPlaylist');
+  document.getElementById('swipe-hint').textContent = T('hint');
+  document.getElementById('btn-pass').title = T('passTitle');
+  document.getElementById('btn-restart').title = T('restartTitle');
+  document.getElementById('play-toggle').title = T('playPauseTitle');
+  document.getElementById('btn-like').title = T('likeTitle');
+  document.getElementById('results-title').textContent = T('resultsTitle');
+  document.getElementById('results-clear').textContent = T('clearLiked');
+  const langSelect = document.getElementById('lang-select');
+  if(langSelect && langSelect.value !== lang) langSelect.value = lang;
 }
 
 // ---------- Screen helper ----------
@@ -432,13 +1164,15 @@ function startQuiz(){ qIndex = 0; renderQuiz(); show('screen-quiz'); }
 
 function renderQuiz(){
   const q = QUIZ[qIndex];
+  const { title, sub } = qText(qIndex);
   document.getElementById('quiz-bar').style.width = ((qIndex)/QUIZ.length*100) + '%';
-  document.getElementById('q-step').textContent = `Question ${qIndex+1} of ${QUIZ.length}`;
-  document.getElementById('q-title').textContent = q.title;
-  document.getElementById('q-sub').textContent = q.sub || '';
+  document.getElementById('q-step').textContent = T('questionStep', qIndex+1, QUIZ.length);
+  document.getElementById('q-title').textContent = title;
+  document.getElementById('q-sub').textContent = sub;
   const wrap = document.getElementById('q-options');
   wrap.innerHTML = '';
-  q.options.forEach((opt, i)=>{
+  q.options.forEach((_, i)=>{
+    const opt = optText(qIndex, i);
     const el = document.createElement('button');
     el.className = 'opt' + (isSelected(qIndex, i) ? ' selected' : '');
     el.innerHTML = `<span class="oemoji">${opt.emoji}</span><span class="olabel">${opt.label}</span>${opt.desc?`<span class="odesc">${opt.desc}</span>`:''}`;
@@ -456,7 +1190,7 @@ function renderQuiz(){
   });
   document.getElementById('q-back').style.visibility = qIndex===0 ? 'hidden' : 'visible';
   document.getElementById('q-next').disabled = !isAnswered(qIndex);
-  document.getElementById('q-next').textContent = qIndex===QUIZ.length-1 ? 'Find my songs 🎶' : 'Next';
+  document.getElementById('q-next').textContent = qIndex===QUIZ.length-1 ? T('findSongs') : T('next');
 }
 // Selection helpers — handle single-index vs multi-select array answers.
 function isSelected(qi, i){
@@ -477,8 +1211,9 @@ function quizNext(){
 // ---------- Build query pool from answers & fetch ----------
 async function buildAndFetch(){
   show('screen-loading');
-  const msgs = ["Reading your vibe…","Digging through crates…","Matching beats to your taste…","Almost there…"];
+  const msgs = T('loadingMsgs');
   let mi=0; const loadMsg=document.getElementById('load-msg');
+  loadMsg.textContent = T('loadingInitial');
   const spin=setInterval(()=>{ loadMsg.textContent=msgs[mi++%msgs.length]; },900);
 
   // Collect weighted terms. Genre (q2) and mood (q1) weighted heaviest.
@@ -488,8 +1223,7 @@ async function buildAndFetch(){
     const picks = QUIZ[qi].multi ? a : [a];   // normalize to a list of chosen indices
     const weight = (qi===1)?3 : (qi===0?2:1);
     picks.forEach(idx=>{
-      const opt = QUIZ[qi].options[idx];
-      for(let w=0; w<weight; w++) pool.push(...opt.terms);
+      for(let w=0; w<weight; w++) pool.push(...optTerms(qi, idx));
     });
   });
 
@@ -500,17 +1234,35 @@ async function buildAndFetch(){
   termPool = Object.keys(freq).sort((a,b)=>freq[b]-freq[a]);
   shuffle(termPool);
 
-  // Reset endless-deck state for a fresh run (keep the liked library intact).
-  termPtr = 0; seenIds.clear(); artistPool = []; songQueue = []; fetching = false; pendingLoad = false;
+  // Reset endless-deck state for a fresh run (keep the liked library AND seen
+  // history intact — seenIds persists across visits so you never get repeats).
+  termPtr = 0; artistPool = []; songQueue = []; fetching = false; pendingLoad = false;
   taste = { artists:{}, genres:{} };
-  liked.forEach(s=> seenIds.add(s.trackId));   // don't resurface songs you've already liked
+  liked.forEach(s=> markSeen(s.trackId));   // don't resurface songs you've already liked
   sessionActive = true;
+
+  // Pull the tempo/energy terms from the tempo question so later "similar song"
+  // searches can match pace (fast vs. slow), not just genre.
+  const tempoQ = QUIZ.findIndex(q => q.id === 'tempo');
+  paceTerms = (tempoQ >= 0 && answers[tempoQ] != null) ? optTerms(tempoQ, answers[tempoQ]).slice() : [];
+
+  // Pull the exact genres picked in the quiz so the deck can start locked to
+  // just those, then widen out as you like more songs (genreLockStrength()).
+  const genreQ = QUIZ.findIndex(q => q.id === 'genre');
+  const pickedGenreIdx = (genreQ >= 0 && answers[genreQ] && answers[genreQ].length) ? answers[genreQ] : [];
+  selectedGenreIds = pickedGenreIdx.map(i => QUIZ[genreQ].options[i].id);
+  selectedGenreKeywords = [...new Set(pickedGenreIdx.flatMap(i => GENRE_ALIASES[QUIZ[genreQ].options[i].id] || []))];
+  genreSearchTerms = [...new Set(pickedGenreIdx.flatMap(i => optTerms(genreQ, i)))];
+  // Kept as separate groups (not flattened) so refillQueue can round-robin one
+  // fetch per selected genre — a single random pick from the flattened list
+  // could satisfy the whole batch before a second genre was ever queried.
+  genreTermGroups = pickedGenreIdx.map(i => optTerms(genreQ, i).slice());
 
   await refillQueue();   // initial batch
   clearInterval(spin);
 
   if(songQueue.length === 0){
-    loadMsg.textContent = "Couldn't find previews — check your connection or try different answers.";
+    loadMsg.textContent = T('loadEmpty');
     return;
   }
   updateDeckHead();
@@ -519,20 +1271,34 @@ async function buildAndFetch(){
 }
 
 function fetchTerm(term, limit=50){
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=US`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}&country=${currentLanguage().country}`;
   return fetch(url).then(r=>r.json()).then(d=>d.results||[]);
 }
 
-// Pick the next search term. Lean mostly toward liked GENRES (lots of different
-// artists in the same style) and only occasionally the exact liked artist, so
-// recommendations stay similar without repeating one artist.
+// Pick the next search term. While genre-locked, heavily favor the exact quiz
+// genres (so fetches land on-genre efficiently, not just via the post-fetch
+// filter). Otherwise lean toward liked GENRES blended with pace, and only
+// occasionally the exact liked artist, so recommendations stay similar without
+// repeating one artist.
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 function nextTerm(){
+  const lock = genreLockStrength();
+  // For any non-English language, while genre-locked, ALWAYS use a localized
+  // genre term — never fall through to the generic English mood/era terms in
+  // termPool (e.g. "trap anthem"). Those aren't reliably in the target
+  // language and can surface generic English stock tracks that still happen
+  // to match the locked genre, slipping past the language filter.
+  if(lang !== 'en' && lock > 0 && genreSearchTerms.length) return pick(genreSearchTerms);
+
   const likedArtists = Object.keys(taste.artists).filter(a=>taste.artists[a] > 0);
   const likedGenres  = Object.keys(taste.genres).filter(g=>taste.genres[g] > 0);
   const r = Math.random();
-  if(likedGenres.length  && r < 0.55) return pick(likedGenres) + ' hits';  // similar style, many artists
-  if(likedArtists.length && r < 0.68) return pick(likedArtists);           // a little more from a loved artist
+  if(genreSearchTerms.length && r < 0.15 + 0.65*lock) return pick(genreSearchTerms);
+  if(likedGenres.length  && r < 0.7){
+    const g = pick(likedGenres);
+    return (paceTerms.length && Math.random() < 0.6) ? `${g} ${pick(paceTerms)}` : `${g} hits`;
+  }
+  if(likedArtists.length && r < 0.8) return pick(likedArtists);           // a little more from a loved artist
   if(termPtr < termPool.length) return termPool[termPtr++];
   if(artistPool.length) return pick(artistPool);
   termPtr = 0; shuffle(termPool);
@@ -547,13 +1313,45 @@ function isBlocked(s){
   return false;
 }
 
-// How well a song matches the user's swipes so far. GENRE (style) is weighted
-// heaviest so similar songs by *different* artists rank highly; the liked artist
-// only gets a small nudge so they don't dominate.
+// Does this song's genre match one of the genres picked in the quiz? If none
+// were picked, there's nothing to lock to, so everything passes.
+function matchesSelectedGenres(genreName){
+  if(!selectedGenreKeywords.length) return true;
+  if(!genreName) return false;
+  const g = genreName.toLowerCase();
+  if(selectedGenreKeywords.some(k => g.includes(k))) return true;
+  // Apple can return this same storefront's genre tag in the native script
+  // instead of English (see GENRE_ALIASES_NATIVE) — check that too.
+  const nativeMap = GENRE_ALIASES_NATIVE[lang];
+  if(nativeMap) return selectedGenreIds.some(id => (nativeMap[id]||[]).some(k => g.includes(k)));
+  return false;
+}
+
+// 1 = deck locked to exactly the quiz's genres, 0 = fully open again. Stays
+// locked through your first 20 likes, then eases open over the next 10 (by the
+// 30th like, style is completely up to your ongoing taste, not just the quiz).
+function genreLockStrength(){
+  const n = liked.length;
+  if(n <= 20) return 1;
+  if(n >= 30) return 0;
+  return 1 - (n - 20) / 10;
+}
+
+// Should this candidate be allowed through right now? On-genre songs always
+// pass; off-genre songs are let in with increasing odds as the lock eases.
+function passesGenreLock(s){
+  if(matchesSelectedGenres(s.primaryGenreName)) return true;
+  return Math.random() >= genreLockStrength();
+}
+
+// How well a song matches the user's swipes so far, for ordering the upcoming
+// queue. Deliberately GENRE-ONLY: an old queued track by an artist you just
+// liked must NOT outrank a fresh different-artist track in the same style —
+// otherwise the same artist keeps resurfacing right after a like. Artist
+// affinity still influences which searches run later (see nextTerm()), just
+// not which already-queued card gets shown next.
 function scoreSong(s){
-  const a = taste.artists[s.artistName] || 0;
-  const g = taste.genres[s.primaryGenreName] || 0;
-  return a*0.5 + g*2;
+  return (taste.genres[s.primaryGenreName] || 0) * 2;
 }
 
 // Space songs out so the same artist never appears within `gap` cards of itself
@@ -584,18 +1382,46 @@ function reorderTail(){
 async function refillQueue(){
   if(fetching) return;
   fetching = true;
+
+  // While genre-locked with MULTIPLE genres picked, guarantee at least one
+  // fetch per genre this cycle (round-robin) before falling back to normal
+  // picking. Without this, a single lucky/unlucky random term pick could fill
+  // the whole batch from just one genre before the others ever got queried —
+  // that's what "only giving one genre" was.
+  const lock = genreLockStrength();
+  const forcedGroups = (lock > 0 && genreTermGroups.length > 1) ? genreTermGroups.slice() : [];
+  if(forcedGroups.length) shuffle(forcedGroups);   // shuffle() mutates in place, no return value
+
+  // When forcing genre coverage, also cap each genre's contribution to a
+  // roughly even share — otherwise a genre whose query just happens to return
+  // more distinct artists (post per-artist-cap) can still dwarf the others
+  // even though every genre technically got "at least one fetch".
+  const perGenreCap = forcedGroups.length ? Math.max(6, Math.ceil(30 / forcedGroups.length)) : Infinity;
+
   let tries = 0;
-  while(songQueue.length < 12 && tries < 8){
+  while((songQueue.length < 12 || tries < forcedGroups.length) && tries < 8){
     tries++;
+    const isForcedGenreFetch = tries <= forcedGroups.length;
+    const term = isForcedGenreFetch ? pick(forcedGroups[tries-1]) : nextTerm();
     let list = [];
-    try { list = await fetchTerm(nextTerm(), 50); }
+    try { list = await fetchTerm(term, 50); }
     catch(e){ break; }
     const fresh = list.filter(s=>
       s.previewUrl && s.artworkUrl100 && !seenIds.has(s.trackId) && !isBlocked(s)
+      && passesGenreLock(s) && matchesLanguage(s)
     );
-    fresh.forEach(s=>{ seenIds.add(s.trackId); if(s.artistName) artistPool.push(s.artistName); });
     shuffle(fresh);
-    songQueue.push(...fresh);
+    // Cap how many tracks any one artist can contribute from a single search —
+    // some queries (e.g. "hits 2024") can literally match a reissue/compilation
+    // album title and otherwise flood the queue with one artist's whole catalog.
+    const artistCount = {};
+    let capped = fresh.filter(s=>{
+      const n = artistCount[s.artistName] = (artistCount[s.artistName]||0) + 1;
+      return n <= 3;
+    });
+    if(isForcedGenreFetch) capped = capped.slice(0, perGenreCap);
+    capped.forEach(s=>{ markSeen(s.trackId); if(s.artistName) artistPool.push(s.artistName); });
+    songQueue.push(...capped);
   }
   reorderTail();   // surface best-matching songs next
   fetching = false;
@@ -604,17 +1430,26 @@ async function refillQueue(){
   if(pendingLoad && songQueue.length){ pendingLoad = false; loadNextCard(); }
 }
 
-// After a like, cue up similar songs by DIFFERENT artists: fetch same-style
-// tracks, keep one per artist, and skip the artist you just liked (and anything
-// blocked) so you discover new-but-similar music instead of the same artist again.
+// After a like, cue up similar songs by DIFFERENT artists AND different albums:
+// fetch same-STYLE, same-PACE tracks (genre blended with the tempo/energy the
+// user asked for — "fast paced" stays fast paced, not just "same genre"), skip
+// the artist and album just liked, and anything blocked. This is deliberately
+// NOT "more from this artist" or "more from this album" — it's "sounds like this".
 async function boostFromLike(song){
   const genre = song.primaryGenreName;
   if(!genre) return;
   const ok = s => s.previewUrl && s.artworkUrl100 && !isBlocked(s) && !seenIds.has(s.trackId)
-                  && s.artistName !== song.artistName;   // different artist than the one liked
+                  && s.artistName !== song.artistName                                  // different artist
+                  && !(song.collectionId && s.collectionId === song.collectionId)      // different album
+                  && passesGenreLock(s) && matchesLanguage(s);
   try {
+    // Bias toward pace-matched queries when we know the user's tempo preference,
+    // so a like on a fast song surfaces other fast songs — not just "same genre".
+    const queries = paceTerms.length
+      ? [genre + ' ' + pick(paceTerms), genre + ' ' + pick(paceTerms), genre + ' hits']
+      : [genre + ' hits', genre + ' essentials'];
     const lists = await Promise.all(
-      [genre + ' hits', genre + ' essentials'].map(q=> fetchTerm(q, 40).then(l=>l.filter(ok)).catch(()=>[]))
+      queries.map(q=> fetchTerm(q, 40).then(l=>l.filter(ok)).catch(()=>[]))
     );
     const pool = [];
     lists.forEach(l=> pool.push(...l));
@@ -623,7 +1458,7 @@ async function boostFromLike(song){
     const usedArtists = new Set(), take = [];
     for(const s of pool){
       if(usedArtists.has(s.artistName)) continue;
-      usedArtists.add(s.artistName); seenIds.add(s.trackId); artistPool.push(s.artistName);
+      usedArtists.add(s.artistName); markSeen(s.trackId); artistPool.push(s.artistName);
       take.push(s);
       if(take.length >= 6) break;
     }
@@ -646,8 +1481,8 @@ function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.
 
 // ---------- Swipe deck ----------
 function updateDeckHead(){
-  document.getElementById('deck-count').textContent = 'Endless mix ∞';
-  document.getElementById('deck-likes').textContent = `♥ ${liked.length} liked ›`;
+  document.getElementById('deck-count').textContent = T('endlessMix');
+  document.getElementById('deck-likes').textContent = T('likedCount', liked.length);
 }
 
 function loadNextCard(){
@@ -753,7 +1588,7 @@ function commitSwipe(dir, song, card){
     taste.artists[a] = (taste.artists[a]||0) + 2;
     taste.genres[g]  = (taste.genres[g]||0) + 1;
     if(!liked.some(s=>s.trackId===song.trackId)){ liked.push(song); saveLiked(); refreshWelcomeLiked(); }
-    toast('♥ Liked — finding similar songs');
+    toast(T('likedToast'));
     reorderTail();          // surface similar songs from what's already queued
     songQueue.shift();
     // Make the very next card a DIFFERENT artist than the one just liked.
@@ -821,15 +1656,15 @@ function finish(){
   stopAudio();
   // The action button either returns to the deck or starts a new taste test.
   const action = document.getElementById('results-action');
-  action.textContent = sessionActive ? 'Keep swiping →' : 'Take the taste test →';
+  action.textContent = sessionActive ? T('keepSwiping') : T('takeTest');
+  document.getElementById('results-secondary').textContent = T('startOver');
   document.getElementById('results-secondary').style.display = sessionActive ? 'block' : 'none';
   document.getElementById('results-clear').style.display = liked.length ? 'block' : 'none';
   const list = document.getElementById('liked-list');
   list.innerHTML='';
-  document.getElementById('results-sub').textContent =
-    liked.length ? `${liked.length} song${liked.length>1?'s':''} saved. Tap any to preview.` : '';
+  document.getElementById('results-sub').textContent = liked.length ? T('songsSaved', liked.length) : '';
   if(liked.length===0){
-    list.innerHTML = '<div class="empty">No likes yet 🎧<br>Swipe right on songs you love and they\'ll show up here.</div>';
+    list.innerHTML = `<div class="empty">${T('resultsEmpty')}</div>`;
   } else {
     liked.forEach(song=>{
       const art=(song.artworkUrl100||'');
@@ -861,16 +1696,26 @@ function resultsAction(){ sessionActive ? resumeSwiping() : startQuiz(); }
 function restart(){
   stopAudio();
   qIndex=0; answers = QUIZ.map(q => q.multi ? [] : null);
-  songQueue=[]; currentCard=null;   // keep the liked library
-  termPool=[]; termPtr=0; seenIds.clear(); artistPool=[]; fetching=false; pendingLoad=false;
+  songQueue=[]; currentCard=null;   // keep the liked library and seen history
+  termPool=[]; termPtr=0; artistPool=[]; fetching=false; pendingLoad=false;
   taste = { artists:{}, genres:{} };
+  paceTerms = [];
+  selectedGenreKeywords = []; selectedGenreIds = []; genreSearchTerms = []; genreTermGroups = [];
   sessionActive = false;
   refreshWelcomeLiked();
   show('screen-welcome');
 }
 
-// ---------- Startup: restore the liked library ----------
+// ---------- Startup: restore the liked library, seen history, and language ----------
+function initLanguagePicker(){
+  const sel = document.getElementById('lang-select');
+  sel.innerHTML = LANGUAGES.map(l => `<option value="${l.code}">${l.flag} ${l.label}</option>`).join('');
+  sel.value = lang;
+}
 loadLiked();
+loadSeen();
+initLanguagePicker();
+applyStaticTranslations();
 refreshWelcomeLiked();
 </script>
 </body>
